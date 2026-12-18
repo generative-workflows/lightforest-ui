@@ -3,7 +3,7 @@
 This Cargo workspace is the starting point for porting the original GPUI kit one component at a time.
 
 - [lightforest-ui](crates/ui) provides `Theme`, `button`, `checkbox`, `label`, `progress`, `rule`, and `switch`.
-- [lightforest-workspace](crates/workspace) will hold docking and tiling.
+- [lightforest-workspace](crates/workspace) hosts tiled and floating regions. Drag the top grip to move a region or drag a shared edge to resize.
 - [Workbench](examples/workbench) shows the six components together. Click **Add one**, flip the switch, or toggle **Lock**.
 
 Run the new Workbench from the repository root with `cargo run --locked -p workbench`.

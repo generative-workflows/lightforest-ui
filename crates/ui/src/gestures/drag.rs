@@ -135,6 +135,55 @@ impl DragHandle {
         .absolute()
     }
 
+    /// Claim a primary press during capture, before nested elements can handle it.
+    /// Call from a descendant of the tracker owner, after hit testing the press.
+    pub fn capture(
+        &self,
+        id: ElementId,
+        event: &MouseDownEvent,
+        bounds: Bounds<Pixels>,
+        listener: impl Fn(&DragEvent, &mut Window, &mut App) + 'static,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if event.button != MouseButton::Left || !matches!(self.0.read(cx), State::Idle) {
+            return;
+        }
+        let press = self.press(id, event, bounds, Rc::new(listener), window, cx);
+        cx.stop_propagation();
+        self.begin(press, window, cx);
+    }
+
+    fn press(
+        &self,
+        id: ElementId,
+        event: &MouseDownEvent,
+        bounds: Bounds<Pixels>,
+        listener: Listener,
+        window: &Window,
+        cx: &mut App,
+    ) -> Press {
+        let weak = self.0.downgrade();
+        let window_id = window.window_handle().window_id();
+        let escape = cx.intercept_keystrokes(move |key, window, cx| {
+            if key.keystroke.key == "escape"
+                && window.window_handle().window_id() == window_id
+                && let Some(state) = weak.upgrade()
+            {
+                DragHandle(state).finish(DragPhase::Cancel, window, cx);
+                cx.stop_propagation();
+            }
+        });
+        Press {
+            id,
+            origin: event.position,
+            modifiers: event.modifiers,
+            bounds,
+            listener,
+            _escape: escape,
+        }
+    }
+
     fn replace(&self, next: State, cx: &mut App) -> State {
         self.0.update(cx, |state, _| mem::replace(state, next))
     }
@@ -216,25 +265,7 @@ impl<E: Element + InteractiveElement + ParentElement> DragExt for Stateful<E> {
             if !matches!(handle.0.read(cx), State::Idle) {
                 return;
             }
-            let weak = handle.0.downgrade();
-            let window_id = window.window_handle().window_id();
-            let escape = cx.intercept_keystrokes(move |key, window, cx| {
-                if key.keystroke.key == "escape"
-                    && window.window_handle().window_id() == window_id
-                    && let Some(state) = weak.upgrade()
-                {
-                    DragHandle(state).finish(DragPhase::Cancel, window, cx);
-                    cx.stop_propagation();
-                }
-            });
-            let press = Press {
-                id: id.clone(),
-                origin: event.position,
-                modifiers: event.modifiers,
-                bounds,
-                listener: listener.clone(),
-                _escape: escape,
-            };
+            let press = handle.press(id.clone(), event, bounds, listener.clone(), window, cx);
             match start {
                 DragStart::Immediate => handle.begin(press, window, cx),
                 DragStart::Threshold => {

@@ -8,3 +8,4 @@ publish.workspace = true
 gpui.workspace = true
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "x11", "wayland"] }
 lightforest-ui = { path = "../../crates/ui" }
+lightforest-workspace = { path = "../../crates/workspace" }

@@ -2971,6 +2971,11 @@ dependencies = [
 [[package]]
 name = "lightforest-workspace"
 version = "0.1.0"
+dependencies = [
+ "gpui",
+ "image",
+ "lightforest-ui",
+]
 
 [[package]]
 name = "linebender_resource_handle"
@@ -6557,6 +6562,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "lightforest-ui",
+ "lightforest-workspace",
 ]
 
 [[package]]

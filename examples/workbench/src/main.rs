@@ -1,6 +1,6 @@
 use gpui::{
-    AppContext, Context, Div, IntoElement, ParentElement, Render, StatefulInteractiveElement,
-    Styled, Window, WindowOptions, div, px,
+    AnyView, AppContext, Context, Div, Entity, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Window, WindowOptions, div, px,
 };
 use lightforest_ui::{
     components::{button, checkbox, label, progress, rule, switch},
@@ -9,8 +9,36 @@ use lightforest_ui::{
     layout::{Columns, column, grid, row, scroll, stack},
     theme::Theme,
 };
+use lightforest_workspace::{
+    layout::{Direction, Layout, RegionId},
+    space::{Space, space},
+};
 
 struct Workbench {
+    space: Entity<Space>,
+    samples: Entity<Samples>,
+    layouts: Entity<Layouts>,
+    theme: Theme,
+}
+
+impl Render for Workbench {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        space(&self.space, &self.theme).regions([
+            (RegionId(1), AnyView::from(self.samples.clone())),
+            (RegionId(2), AnyView::from(self.layouts.clone())),
+        ])
+    }
+}
+
+struct Layouts(Theme);
+
+impl Render for Layouts {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        scroll("layouts").child(column().p(px(16.)).child(layouts(&self.0)))
+    }
+}
+
+struct Samples {
     theme: Theme,
     count: u64,
     enabled: bool,
@@ -86,7 +114,7 @@ fn layouts(theme: &Theme) -> Div {
         .child(responsive)
 }
 
-impl Render for Workbench {
+impl Render for Samples {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = &self.theme;
         let samples = column()
@@ -124,9 +152,7 @@ impl Render for Workbench {
             )
             .child(rule(theme))
             .child(progress(theme, 0.68))
-            .child(icons(theme))
-            .child(rule(theme))
-            .child(layouts(theme));
+            .child(icons(theme));
         scroll("workbench").bg(theme.canvas).child(
             column()
                 .flex_none()
@@ -148,11 +174,21 @@ fn main() {
         }
         let window = cx.open_window(WindowOptions::default(), |window, cx| {
             window.set_window_title("Lightforest Workbench");
-            cx.new(|_| Workbench {
-                theme: Theme::default(),
-                count: 0,
-                enabled: true,
-                locked: true,
+            let theme = Theme::default();
+            cx.new(|cx| Workbench {
+                theme,
+                space: Space::new(
+                    Layout::split(RegionId(1), Direction::Right, RegionId(2)),
+                    window,
+                    cx,
+                ),
+                layouts: cx.new(|_| Layouts(theme)),
+                samples: cx.new(|_| Samples {
+                    theme,
+                    count: 0,
+                    enabled: true,
+                    locked: true,
+                }),
             })
         });
         cx.on_window_closed(|cx, _| {

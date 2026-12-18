@@ -8,6 +8,32 @@ This Cargo workspace is the starting point for porting the original GPUI kit one
 
 Run the new Workbench from the repository root with `cargo run --locked -p workbench`.
 
+## Layout
+
+The five [layout containers](crates/ui/src/layout) take GPUI children and use explicit
+spacing. Resize the Workbench to compare the fixed and responsive grids. Short
+windows scroll through the examples.
+
+- `row()` centers children vertically. `column()` stacks them vertically. Both start with zero gap.
+- `grid(Columns::Fixed(3))` keeps three equal columns even when a row is incomplete.
+- `grid(Columns::AutoFit { min_width: px(120.) })` fits as many equal columns as the
+  available width, gap, and child count allow. It falls back to one column in narrow
+  views. Give it a bounded area, since GPUI measures the container before laying out its children.
+- `stack()` paints children over one another in order. Use `.absolute()` with edge
+  offsets on a child to anchor it inside the stack.
+- `scroll("items")` fills its parent and scrolls on either axis. Use a stable ID and
+  `.flex_none()` on children that should keep their size.
+
+```rust
+use gpui::{ParentElement, Styled, div, px};
+use lightforest_ui::{Columns, grid};
+
+let gallery = grid(Columns::AutoFit { min_width: px(120.) })
+    .h(px(180.))
+    .gap(px(8.))
+    .children((1..=6).map(|n| div().child(format!("Cell {n}"))));
+```
+
 ## Use the button
 
 Register the bundled [Inter Regular and Medium](crates/ui/assets/Inter-LICENSE) font once at startup

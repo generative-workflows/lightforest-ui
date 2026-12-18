@@ -2,12 +2,14 @@
 
 mod components;
 mod icons;
+mod layout;
 mod theme;
 
 use std::borrow::Cow;
 
 pub use components::{button, checkbox, label, progress, rule, switch};
 pub use icons::{Icon, Lightforest, Tabler, icon};
+pub use layout::{Columns, Grid, Stack, column, grid, row, scroll, stack};
 pub use theme::Theme;
 
 /// Register these fonts once with GPUI's text system at application startup.

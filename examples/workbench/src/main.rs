@@ -3,7 +3,8 @@ use gpui::{
     Styled, Window, WindowOptions, div, px,
 };
 use lightforest_ui::{
-    Lightforest, Tabler, Theme, button, checkbox, fonts, icon, label, progress, rule, switch,
+    Columns, Lightforest, Tabler, Theme, button, checkbox, column, fonts, grid, icon, label,
+    progress, row, rule, scroll, stack, switch,
 };
 
 struct Workbench {
@@ -22,26 +23,71 @@ fn icons(theme: &Theme) -> Div {
         Lightforest::Sigil,
         Lightforest::Waveform,
     ];
-    div()
-        .flex()
-        .items_center()
+    let tabler = row()
         .gap(theme.gap * 2.)
         .child(label(theme, "Tabler").text_color(theme.muted))
-        .children(tabler.map(|glyph| icon(glyph).text_color(theme.foreground)))
-        .child(
-            label(theme, "Lightforest")
-                .ml(theme.gap * 2.)
-                .text_color(theme.muted),
-        )
-        .children(custom.map(|glyph| icon(glyph).size(px(24.)).text_color(theme.accent)))
+        .children(tabler.map(|glyph| icon(glyph).text_color(theme.foreground)));
+    let custom = row()
+        .gap(theme.gap * 2.)
+        .child(label(theme, "Lightforest").text_color(theme.muted))
+        .children(custom.map(|glyph| icon(glyph).size(px(24.)).text_color(theme.accent)));
+    row()
+        .flex_wrap()
+        .justify_center()
+        .gap(theme.gap * 4.)
+        .child(tabler)
+        .child(custom)
+}
+
+fn layouts(theme: &Theme) -> Div {
+    let swatches = [
+        ("Canvas", theme.canvas),
+        ("Control", theme.control),
+        ("Fill", theme.fill),
+    ];
+    let fixed = grid(Columns::Fixed(3))
+        .w_full()
+        .gap(theme.gap)
+        .children(swatches.map(|(name, color)| {
+            stack()
+                .h(px(64.))
+                .child(div().size_full().bg(color))
+                .child(label(theme, name).absolute().left(px(8.)).bottom(px(6.)))
+                .child(
+                    icon(Lightforest::Sigil)
+                        .absolute()
+                        .top(px(6.))
+                        .right(px(8.))
+                        .text_color(theme.accent),
+                )
+        }));
+    let responsive = grid(Columns::AutoFit {
+        min_width: px(120.),
+    })
+    .h(px(162.))
+    .gap(px(6.))
+    .children((1..=6).map(|i| {
+        row()
+            .justify_center()
+            .bg(theme.control)
+            .border_1()
+            .border_color(theme.border)
+            .child(label(theme, format!("Cell {i}")))
+    }));
+    column()
+        .w_full()
+        .gap(theme.gap * 2.)
+        .child(label(theme, "Fixed · 3 columns").text_color(theme.muted))
+        .child(fixed)
+        .child(label(theme, "AutoFit · 120 px minimum").text_color(theme.muted))
+        .child(responsive)
 }
 
 impl Render for Workbench {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = &self.theme;
-        let samples = div()
-            .flex()
-            .flex_col()
+        let samples = column()
+            .flex_none()
             .items_center()
             .w_full()
             .max_w(px(560.))
@@ -75,14 +121,18 @@ impl Render for Workbench {
             )
             .child(rule(theme))
             .child(progress(theme, 0.68))
-            .child(icons(theme));
-        div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme.canvas)
-            .child(samples)
+            .child(icons(theme))
+            .child(rule(theme))
+            .child(layouts(theme));
+        scroll("workbench").bg(theme.canvas).child(
+            column()
+                .flex_none()
+                .min_h_full()
+                .items_center()
+                .justify_center()
+                .p(px(16.))
+                .child(samples),
+        )
     }
 }
 

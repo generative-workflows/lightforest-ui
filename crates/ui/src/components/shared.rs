@@ -5,19 +5,15 @@ use gpui::{
     Stateful, StatefulInteractiveElement, Styled, div, px,
 };
 
-use crate::Theme;
+use crate::{Theme, row};
 
 static TABULAR: LazyLock<FontFeatures> =
     LazyLock::new(|| FontFeatures(vec![("tnum".into(), 1)].into()));
 
 pub fn control(theme: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
-    div()
+    row()
         .id(id)
-        .flex()
-        .flex_row()
-        .items_center()
         .justify_center()
-        .min_w_0()
         .h(theme.control_height)
         .px(theme.gap * 2.5)
         .gap(theme.gap * 1.5)

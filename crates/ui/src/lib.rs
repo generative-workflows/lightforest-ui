@@ -1,6 +1,7 @@
 //! Reusable GPUI primitives for Lightforest.
 
 pub mod components;
+pub mod gestures;
 pub mod icons;
 pub mod layout;
 pub mod theme;

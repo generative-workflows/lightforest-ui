@@ -1,56 +1,15 @@
-[package]
-name = "lightforest-ui"
+[workspace]
+resolver = "3"
+members = ["crates/ui", "crates/workspace", "examples/workbench"]
+exclude = ["legacy"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
-description = "Native controls, graphics and workspace layouts for GPUI"
-repository = "https://github.com/generative-workflows/lightforest-ui"
 publish = false
 
-[features]
-capture = ["gpui/test-support", "gpui_platform/test-support"]
-
-[dependencies]
-anyhow = "1"
-bytemuck = { version = "1", features = ["derive"] }
-glam = "0.30"
+[workspace.dependencies]
 gpui = "=0.3.0"
-gpui-base = "=1.0.0"
-image = { version = "0.25", default-features = false }
-wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }
-
-[dev-dependencies]
-gltf = { version = "1.4", default-features = false, features = ["utils"] }
-gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-pollster = "0.4"
-tempfile = "3"
-ufbx = "0.11"
 
 [profile.dev]
 debug = 0
-
-# Metal's headless platform has to be constructed on the main thread.
-[[example]]
-name = "gallery"
-test = true
-harness = false
-
-[[example]]
-name = "catalogue"
-test = true
-harness = false
-
-[[example]]
-name = "composition"
-test = true
-harness = false
-
-[[example]]
-name = "workbench"
-test = true
-harness = false
-
-[[example]]
-name = "workspaces"
-test = true
-harness = false

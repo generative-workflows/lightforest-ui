@@ -4,6 +4,7 @@ use super::Icon;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lightforest {
     CheckboxMark,
+    Extensions,
     Node,
     Settings,
     Sigil,
@@ -14,6 +15,9 @@ impl Icon for Lightforest {
     fn svg(&self) -> &'static str {
         match self {
             Self::CheckboxMark => outline!("M4 12l5 5L20 6"),
+            Self::Extensions => {
+                outline!("M3 4h7v7H3z M3 14h7v7H3z M13 14h7v7h-7z M17 2l5 5-5 5-5-5z")
+            }
             Self::Node => outline!(
                 "M6 8V5h12v3 M6 14v5h12v-5 M6 8H2v4h4z M18 10h4v4h-4z M6 12v2 M18 8v2 M9 9h6"
             ),

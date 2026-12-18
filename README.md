@@ -7,7 +7,6 @@ This Cargo workspace is the starting point for porting the original GPUI kit one
 - [Workbench](examples/workbench) opens an empty catalogue for the first examples.
 
 Run the new Workbench from the repository root with `cargo run --locked -p workbench`.
-On Debian and Ubuntu the X11 backend needs `libxkbcommon-x11-dev` to link.
 
 ## Compare with the original
 

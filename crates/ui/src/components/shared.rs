@@ -5,7 +5,7 @@ use gpui::{
     Stateful, StatefulInteractiveElement, Styled, div, px,
 };
 
-use crate::{Theme, row};
+use crate::{layout::row, theme::Theme};
 
 static TABULAR: LazyLock<FontFeatures> =
     LazyLock::new(|| FontFeatures(vec![("tnum".into(), 1)].into()));

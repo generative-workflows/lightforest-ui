@@ -1,7 +1,7 @@
 use gpui::{Div, ElementId, ParentElement, Stateful, Styled, div, px};
 
 use super::shared::control;
-use crate::Theme;
+use crate::theme::Theme;
 
 /// A controlled switch. The caller changes the value in its click listener.
 pub fn switch(theme: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> {

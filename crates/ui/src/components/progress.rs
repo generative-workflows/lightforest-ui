@@ -1,6 +1,6 @@
 use gpui::{Div, ParentElement, Styled, div, relative};
 
-use crate::Theme;
+use crate::theme::Theme;
 
 /// A full-width progress bar. Values outside the unit interval saturate.
 pub fn progress(theme: &Theme, fraction: f32) -> Div {

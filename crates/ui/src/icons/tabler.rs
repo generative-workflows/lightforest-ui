@@ -1,5 +1,5 @@
 //! Outline paths from Tabler Icons (MIT, see assets/Tabler-LICENSE).
-//! https://github.com/tabler/tabler-icons/tree/main/icons/outline
+//! <https://github.com/tabler/tabler-icons/tree/main/icons/outline>
 
 use super::Icon;
 

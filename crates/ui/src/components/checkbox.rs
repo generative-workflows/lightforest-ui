@@ -1,7 +1,10 @@
 use gpui::{Div, ElementId, FontWeight, ParentElement, SharedString, Stateful, Styled, div};
 
 use super::shared::{control, text};
-use crate::{Lightforest, Theme, icon};
+use crate::{
+    icons::{Lightforest, icon},
+    theme::Theme,
+};
 
 /// The box and label share one click target.
 pub fn checkbox(

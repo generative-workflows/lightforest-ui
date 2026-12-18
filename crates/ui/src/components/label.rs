@@ -1,7 +1,7 @@
 use gpui::{Div, FontWeight, SharedString, Styled};
 
 use super::shared::text;
-use crate::Theme;
+use crate::theme::Theme;
 
 /// Single-line text for naming a control or displaying its value.
 pub fn label(theme: &Theme, value: impl Into<SharedString>) -> Div {

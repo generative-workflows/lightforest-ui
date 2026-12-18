@@ -3,8 +3,11 @@ use gpui::{
     Styled, Window, WindowOptions, div, px,
 };
 use lightforest_ui::{
-    Columns, Lightforest, Tabler, Theme, button, checkbox, column, fonts, grid, icon, label,
-    progress, row, rule, scroll, stack, switch,
+    components::{button, checkbox, label, progress, rule, switch},
+    fonts,
+    icons::{Lightforest, Tabler, icon},
+    layout::{Columns, column, grid, row, scroll, stack},
+    theme::Theme,
 };
 
 struct Workbench {

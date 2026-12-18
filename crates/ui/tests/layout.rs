@@ -3,10 +3,10 @@
 
 use gpui::{
     Bounds, Context, Div, InteractiveElement, IntoElement, ParentElement, Pixels, Render,
-    ScrollHandle, StatefulInteractiveElement, Styled, TestAppContext, VisualTestContext, Window,
-    div, point, px, size,
+    ScrollHandle, ScrollStrategy, StatefulInteractiveElement, Styled, TestAppContext,
+    UniformListScrollHandle, VisualTestContext, Window, div, point, px, size,
 };
-use lightforest_ui::{Columns, column, grid, row, scroll, stack};
+use lightforest_ui::layout::{Columns, column, grid, native::virtual_rows, row, scroll, stack};
 
 struct Example<F>(F);
 
@@ -114,4 +114,32 @@ fn scroll_has_a_bounded_viewport(cx: &mut TestAppContext) {
         )
     });
     assert_eq!(handle.max_offset(), point(px(60.), px(80.)));
+}
+
+#[gpui::test]
+fn virtual_rows_builds_only_the_requested_window(cx: &mut TestAppContext) {
+    let handle = UniformListScrollHandle::new();
+    let tracked = handle.clone();
+    let window = draw(cx, move || {
+        div().w(px(160.)).h(px(60.)).child(
+            virtual_rows("items", 10_000, |index, _, _| {
+                assert!(
+                    matches!(index, 0..=2 | 9_997..=9_999),
+                    "built offscreen row {index}"
+                );
+                div()
+                    .id(index)
+                    .h(px(20.))
+                    .debug_selector(move || format!("row-{index}"))
+            })
+            .track_scroll(&tracked),
+        )
+    });
+    assert_eq!(window.debug_bounds("row-0").unwrap().top(), px(0.));
+    assert_eq!(window.debug_bounds("row-2").unwrap().bottom(), px(60.));
+
+    handle.scroll_to_item(9_999, ScrollStrategy::Bottom);
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(window.debug_bounds("row-9997").unwrap().top(), px(0.));
+    assert_eq!(window.debug_bounds("row-9999").unwrap().bottom(), px(60.));
 }

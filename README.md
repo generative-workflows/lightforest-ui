@@ -26,7 +26,7 @@ windows scroll through the examples.
 
 ```rust
 use gpui::{ParentElement, Styled, div, px};
-use lightforest_ui::{Columns, grid};
+use lightforest_ui::layout::{Columns, grid};
 
 let gallery = grid(Columns::AutoFit { min_width: px(120.) })
     .h(px(180.))
@@ -57,7 +57,7 @@ and set the color explicitly. The returned GPUI SVG defaults to 16 px.
 
 ```rust
 use gpui::{Styled, px};
-use lightforest_ui::{Lightforest, Tabler, icon};
+use lightforest_ui::icons::{Lightforest, Tabler, icon};
 
 let play = icon(Tabler::Play).text_color(theme.foreground);
 let sigil = icon(Lightforest::Sigil).size(px(24.)).text_color(theme.accent);

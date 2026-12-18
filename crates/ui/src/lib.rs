@@ -1,16 +1,11 @@
-//! Reusable GPUI elements and the Lightforest design system.
+//! Reusable GPUI primitives for Lightforest.
 
-mod components;
-mod icons;
-mod layout;
-mod theme;
+pub mod components;
+pub mod icons;
+pub mod layout;
+pub mod theme;
 
 use std::borrow::Cow;
-
-pub use components::{button, checkbox, label, progress, rule, switch};
-pub use icons::{Icon, Lightforest, Tabler, icon};
-pub use layout::{Columns, Grid, Stack, column, grid, row, scroll, stack};
-pub use theme::Theme;
 
 /// Register these fonts once with GPUI's text system at application startup.
 pub fn fonts() -> Vec<Cow<'static, [u8]>> {

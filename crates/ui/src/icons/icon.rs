@@ -9,7 +9,8 @@ pub trait Icon {
 ///
 /// ```
 /// use gpui::{Styled, px};
-/// use lightforest_ui::{Tabler, Theme, icon};
+/// use lightforest_ui::icons::{Tabler, icon};
+/// use lightforest_ui::theme::Theme;
 ///
 /// let theme = Theme::default();
 /// let play = icon(Tabler::Play).size(px(24.)).text_color(theme.foreground);
@@ -36,7 +37,7 @@ mod tests {
     use gpui::rgb;
 
     use super::*;
-    use crate::{Lightforest, Tabler};
+    use crate::icons::{Lightforest, Tabler};
 
     #[test]
     fn gpui_controls_icon_size_and_tint() {

@@ -2728,6 +2728,9 @@ dependencies = [
 [[package]]
 name = "lightforest-ui"
 version = "0.1.0"
+dependencies = [
+ "gpui",
+]
 
 [[package]]
 name = "lightforest-workspace"
@@ -6116,6 +6119,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "lightforest-ui",
 ]
 
 [[package]]

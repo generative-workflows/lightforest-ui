@@ -19,6 +19,36 @@ pub fn icon(glyph: impl Icon) -> Svg {
     svg().data(glyph.svg().as_bytes()).size(px(16.))
 }
 
+macro_rules! icon_set {
+    (
+        $(#[$attr:meta])*
+        pub enum $family:ident {
+            $( $variant:ident($name:literal) = $svg:expr ),+ $(,)?
+        }
+    ) => {
+        $(#[$attr])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum $family {
+            $( $variant, )+
+        }
+
+        impl $family {
+            /// Public names and their icons, in declaration order.
+            pub const ALL: &'static [(&'static str, Self)] = &[
+                $( ($name, Self::$variant), )+
+            ];
+        }
+
+        impl $crate::icons::Icon for $family {
+            fn svg(&self) -> &'static str {
+                match self {
+                    $( Self::$variant => $svg, )+
+                }
+            }
+        }
+    };
+}
+
 // Assemble our standard 24-unit outline at compile time.
 macro_rules! outline {
     ($path:literal) => {
@@ -34,10 +64,28 @@ macro_rules! outline {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use gpui::rgb;
 
     use super::*;
     use crate::icons::{Lightforest, Tabler};
+
+    #[test]
+    fn icon_names_are_unique_within_each_set() {
+        fn check<T>(entries: &[(&str, T)]) {
+            let mut names = HashSet::new();
+            for (name, _) in entries {
+                assert!(names.insert(name), "duplicate icon name {name}");
+            }
+        }
+
+        check(Tabler::ALL);
+        check(Lightforest::ALL);
+        assert!(Tabler::ALL.contains(&("chevronDown", Tabler::ChevronDown)));
+        assert!(Tabler::ALL.contains(&("settings", Tabler::Settings)));
+        assert!(Lightforest::ALL.contains(&("settings", Lightforest::Settings)));
+    }
 
     #[test]
     fn gpui_controls_icon_size_and_tint() {

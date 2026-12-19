@@ -1,6 +1,6 @@
 use gpui::{Div, FontWeight, SharedString, Styled};
 
-use super::shared::text;
+use crate::style::text;
 use crate::theme::Theme;
 
 /// Single-line text for naming a control or displaying its value.

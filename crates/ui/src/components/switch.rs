@@ -1,6 +1,6 @@
 use gpui::{Div, ElementId, ParentElement, Stateful, Styled, div, px};
 
-use super::shared::control;
+use crate::style::control;
 use crate::theme::Theme;
 
 /// A controlled switch. The caller changes the value in its click listener.

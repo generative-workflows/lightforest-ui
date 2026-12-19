@@ -1,6 +1,6 @@
 use gpui::{Div, ElementId, FontWeight, ParentElement, SharedString, Stateful, Styled};
 
-use super::shared::{control, text};
+use crate::style::{control, text};
 use crate::theme::Theme;
 
 /// A labeled button. Keep the ID stable when the label changes and attach a GPUI

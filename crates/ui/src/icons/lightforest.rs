@@ -1,33 +1,38 @@
-use super::Icon;
-
-/// Lightforest artwork, including the original control-specific check mark.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lightforest {
-    CheckboxMark,
-    Extensions,
-    Node,
-    Settings,
-    Sigil,
-    Waveform,
-}
-
-impl Icon for Lightforest {
-    fn svg(&self) -> &'static str {
-        match self {
-            Self::CheckboxMark => outline!("M4 12l5 5L20 6"),
-            Self::Extensions => {
-                outline!("M3 4h7v7H3z M3 14h7v7H3z M13 14h7v7h-7z M17 2l5 5-5 5-5-5z")
-            }
-            Self::Node => outline!(
-                "M6 8V5h12v3 M6 14v5h12v-5 M6 8H2v4h4z M18 10h4v4h-4z M6 12v2 M18 8v2 M9 9h6"
-            ),
-            Self::Settings => outline!(
-                "M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0 -6 M10 3h4l1 3l2 1l3 -1l2 4l-2 2v1l2 2l-2 4l-3 -1l-2 1l-1 \
-                3h-4l-1 -3l-2 -1l-3 1l-2 -4l2 -2v-1l-2 -2l2 -4l3 1l2 -1z"
-            ),
-            Self::Waveform => outline!("M3 10v4 M6 7v10 M9 4v16 M12 9v6 M15 6v12 M18 8v8 M21 11v2"),
-            Self::Sigil => SIGIL,
-        }
+icon_set! {
+    /// Lightforest artwork, including the original control-specific check mark.
+    pub enum Lightforest {
+        CheckboxMark("checkboxMark") = outline!("M4 12l5 5L20 6"),
+        Extensions("extensions") = outline!(
+            "M3 4h7v7H3z M3 14h7v7H3z M13 14h7v7h-7z M17 2l5 5-5 5-5-5z"
+        ),
+        Files("files") = outline!("M8 4h8l4 4v10H8z M15 4v5h5 M4 8v13h12"),
+        Film("film") = outline!("M3 5h18v14H3z M10 9l5 3-5 3z"),
+        Grip("grip") = outline!("M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01"),
+        MediaEmpty("mediaEmpty") = outline!("M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6"),
+        MediaError("mediaError") = outline!("M12 3L2 20h20z M12 9v4 M12 16v.3"),
+        MediaLoading("mediaLoading") = outline!("M19 6a9 9 0 1 1-7-3"),
+        Node("node") = outline!(
+            "M6 8V5h12v3 M6 14v5h12v-5 M6 8H2v4h4z M18 10h4v4h-4z M6 12v2 M18 8v2 M9 9h6"
+        ),
+        Picture("picture") = outline!(
+            "M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 M14 8a1 1 0 1 0 2 0a1 1 0 1 0-2 0"
+        ),
+        Reset("reset") = outline!("M3 4v6h6 M3 10a9 9 0 1 1 1 7"),
+        Script("script") = outline!("M8 7l-5 5 5 5 M16 7l5 5-5 5 M14 4l-4 16"),
+        Settings("settings") = outline!(
+            "M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0 -6 M10 3h4l1 3l2 1l3 -1l2 4l-2 2v1l2 2l-2 4l-3 -1l-2 1l-1 \
+            3h-4l-1 -3l-2 -1l-3 1l-2 -4l2 -2v-1l-2 -2l2 -4l3 1l2 -1z"
+        ),
+        Sigil("sigil") = SIGIL,
+        SkipBack("skipBack") = outline!("M5 5v14 M19 5L8 12l11 7Z"),
+        SkipForward("skipForward") = outline!("M19 5v14 M5 5l11 7l-11 7Z"),
+        Tasks("tasks") = outline!(
+            "M3 5l2 2l4 -4 M3 12l2 2l4 -4 M3 19l2 2l4 -4 M13 6h8 M13 13h8 M13 20h8"
+        ),
+        Undo("undo") = outline!("M9 5L3 11l6 6 M3 11h11a7 7 0 0 1 7 7v1"),
+        Waveform("waveform") = outline!(
+            "M3 10v4 M6 7v10 M9 4v16 M12 9v6 M15 6v12 M18 8v8 M21 11v2"
+        ),
     }
 }
 

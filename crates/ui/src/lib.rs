@@ -1,5 +1,7 @@
 //! Reusable GPUI primitives for Lightforest.
 
+mod style;
+
 pub mod components;
 pub mod gestures;
 pub mod icons;

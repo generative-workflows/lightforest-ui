@@ -1,17 +1,11 @@
 use gpui::{Div, ParentElement, Styled, div, relative, rgb};
 
 use crate::layout::row;
+use crate::style::MONO;
 use crate::theme::Theme;
 
 /// A full-width normalized fill with an optional readout supplied as a child.
 pub fn slider_track(theme: &Theme, value: f32) -> Div {
-    let mono = if cfg!(target_os = "macos") {
-        "Menlo"
-    } else if cfg!(target_os = "windows") {
-        "Consolas"
-    } else {
-        "DejaVu Sans Mono"
-    };
     row()
         .relative()
         .w_full()
@@ -21,7 +15,7 @@ pub fn slider_track(theme: &Theme, value: f32) -> Div {
         .overflow_hidden()
         .bg(theme.control)
         .text_color(theme.foreground)
-        .font_family(mono)
+        .font_family(MONO)
         .text_size(theme.control_height * (12. / 32.))
         .line_height(theme.control_height * 0.5)
         .whitespace_nowrap()

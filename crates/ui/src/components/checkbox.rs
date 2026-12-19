@@ -1,8 +1,8 @@
 use gpui::{Div, ElementId, FontWeight, ParentElement, SharedString, Stateful, Styled, div};
 
-use super::shared::{control, text};
 use crate::{
     icons::{Lightforest, icon},
+    style::{control, text},
     theme::Theme,
 };
 

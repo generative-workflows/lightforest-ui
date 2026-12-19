@@ -51,8 +51,9 @@ impl Styled for Grid {
     }
 }
 
-impl RenderOnce for Grid {
-    fn render(mut self, _: &mut Window, _: &mut App) -> impl IntoElement {
+impl Grid {
+    /// Finish the grid so GPUI listeners can be attached to its container.
+    pub fn into_div(mut self) -> Div {
         match self.columns {
             Columns::Fixed(_) => self.container,
             Columns::AutoFit { min_width } => {
@@ -73,6 +74,12 @@ impl RenderOnce for Grid {
                     }))
             }
         }
+    }
+}
+
+impl RenderOnce for Grid {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        self.into_div()
     }
 }
 

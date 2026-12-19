@@ -36,8 +36,15 @@ impl Styled for Stack {
     }
 }
 
+impl Stack {
+    /// Finish the stack so GPUI listeners can be attached to its container.
+    pub fn into_div(self) -> Div {
+        self.0
+    }
+}
+
 impl RenderOnce for Stack {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        self.0
+        self.into_div()
     }
 }

@@ -103,6 +103,31 @@ fn stack_layers_share_bounds_and_support_edge_offsets(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn finished_containers_keep_their_layout_and_accept_listeners(cx: &mut TestAppContext) {
+    let window = draw(cx, || {
+        stack()
+            .w(px(240.))
+            .h(px(80.))
+            .child(
+                grid(Columns::AutoFit {
+                    min_width: px(100.),
+                })
+                .child(div())
+                .child(div().debug_selector(|| "cell".into()))
+                .into_div()
+                .id("grid")
+                .on_scroll(|_, _, _| {}),
+            )
+            .into_div()
+            .debug_selector(|| "stack".into())
+    });
+    let stack = window.debug_bounds("stack").unwrap();
+    let cell = window.debug_bounds("cell").unwrap();
+    assert_eq!(stack.size, size(px(240.), px(80.)));
+    assert_eq!(cell.origin, stack.origin + point(px(120.), px(0.)));
+}
+
+#[gpui::test]
 fn scroll_has_a_bounded_viewport(cx: &mut TestAppContext) {
     let handle = ScrollHandle::new();
     let tracked = handle.clone();

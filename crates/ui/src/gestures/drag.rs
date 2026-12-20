@@ -1,12 +1,11 @@
 //! Primary-button drags shared by the elements of a view.
-use std::cell::OnceCell;
 use std::mem;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Bounds, DispatchPhase, Element, ElementId, Entity, InteractiveElement,
-    IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Point, Stateful, Styled, Subscription, Window, canvas,
+    App, AppContext, DispatchPhase, Element, ElementId, Entity, InteractiveElement, IntoElement,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Stateful,
+    Styled, Subscription, Window, canvas,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -24,13 +23,12 @@ pub enum DragPhase {
     Cancel,
 }
 
-/// Window coordinates in logical pixels. Origin and bounds are fixed at press time.
+/// Window coordinates in logical pixels. The origin is the initial press position.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DragEvent {
     pub phase: DragPhase,
     pub origin: Point<Pixels>,
     pub position: Point<Pixels>,
-    pub bounds: Bounds<Pixels>,
     pub modifiers: Modifiers,
 }
 
@@ -45,7 +43,6 @@ type Listener = Rc<dyn Fn(&DragEvent, &mut Window, &mut App)>;
 struct Press {
     id: ElementId,
     origin: Point<Pixels>,
-    bounds: Bounds<Pixels>,
     modifiers: Modifiers,
     listener: Listener,
     _escape: Subscription,
@@ -57,7 +54,6 @@ impl Press {
             phase,
             origin: self.origin,
             position,
-            bounds: self.bounds,
             modifiers,
         }
     }
@@ -141,7 +137,6 @@ impl DragHandle {
         &self,
         id: ElementId,
         event: &MouseDownEvent,
-        bounds: Bounds<Pixels>,
         listener: impl Fn(&DragEvent, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
@@ -149,7 +144,7 @@ impl DragHandle {
         if event.button != MouseButton::Left || !matches!(self.0.read(cx), State::Idle) {
             return;
         }
-        let press = self.press(id, event, bounds, Rc::new(listener), window, cx);
+        let press = self.press(id, event, Rc::new(listener), window, cx);
         cx.stop_propagation();
         self.begin(press, window, cx);
     }
@@ -158,7 +153,6 @@ impl DragHandle {
         &self,
         id: ElementId,
         event: &MouseDownEvent,
-        bounds: Bounds<Pixels>,
         listener: Listener,
         window: &Window,
         cx: &mut App,
@@ -178,7 +172,6 @@ impl DragHandle {
             id,
             origin: event.position,
             modifiers: event.modifiers,
-            bounds,
             listener,
             _escape: escape,
         }
@@ -234,7 +227,7 @@ pub trait DragExt: Sized {
     ) -> Self;
 }
 
-impl<E: Element + InteractiveElement + ParentElement> DragExt for Stateful<E> {
+impl<E: Element + InteractiveElement> DragExt for Stateful<E> {
     fn on_drag_gesture(
         self,
         handle: &DragHandle,
@@ -246,26 +239,11 @@ impl<E: Element + InteractiveElement + ParentElement> DragExt for Stateful<E> {
         };
         let handle = handle.clone();
         let listener = Rc::new(listener);
-        // GPUI's mouse-down listener gets the hit test and bubbling order,
-        // but only the paint pass has the bounds for this frame.
-        let bounds = Rc::new(OnceCell::new());
-        let measured = bounds.clone();
-        self.child(
-            canvas(
-                |_, _, _| (),
-                move |bounds, _, _, _| {
-                    let _ = measured.set(bounds);
-                },
-            )
-            .absolute()
-            .inset_0(),
-        )
-        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-            let Some(&bounds) = bounds.get() else { return };
+        self.on_mouse_down(MouseButton::Left, move |event, window, cx| {
             if !matches!(handle.0.read(cx), State::Idle) {
                 return;
             }
-            let press = handle.press(id.clone(), event, bounds, listener.clone(), window, cx);
+            let press = handle.press(id.clone(), event, listener.clone(), window, cx);
             match start {
                 DragStart::Immediate => handle.begin(press, window, cx),
                 DragStart::Threshold => {

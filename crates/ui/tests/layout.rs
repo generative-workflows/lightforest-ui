@@ -2,11 +2,14 @@
 #![cfg(debug_assertions)]
 
 use gpui::{
-    Bounds, Context, Div, InteractiveElement, IntoElement, ParentElement, Pixels, Render,
-    ScrollHandle, ScrollStrategy, StatefulInteractiveElement, Styled, TestAppContext,
-    UniformListScrollHandle, VisualTestContext, Window, div, point, px, size,
+    Bounds, Context, Div, InteractiveElement, IntoElement, Modifiers, ParentElement, Pixels,
+    Render, ScrollDelta, ScrollEvent, ScrollHandle, ScrollStrategy, StatefulInteractiveElement,
+    Styled, TestAppContext, UniformListScrollHandle, VisualTestContext, Window, div, point, px,
+    size,
 };
-use lightforest_ui::layout::{Columns, column, grid, native::virtual_rows, row, scroll, stack};
+use lightforest_ui::layout::{
+    Columns, column, grid, native::virtual_rows, observe_layout, row, scroll, stack,
+};
 
 struct Example<F>(F);
 
@@ -125,6 +128,107 @@ fn finished_containers_keep_their_layout_and_accept_listeners(cx: &mut TestAppCo
     let cell = window.debug_bounds("cell").unwrap();
     assert_eq!(stack.size, size(px(240.), px(80.)));
     assert_eq!(cell.origin, stack.origin + point(px(120.), px(0.)));
+}
+
+#[gpui::test]
+fn observation_tracks_only_the_projection_and_precedes_input(cx: &mut TestAppContext) {
+    #[derive(Default)]
+    struct Example {
+        left: f32,
+        width: f32,
+        readings: Vec<Pixels>,
+        clicks: Vec<Option<Pixels>>,
+    }
+
+    impl Render for Example {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let target = div()
+                .id("target")
+                .w(px(self.width))
+                .h(px(20.))
+                .debug_selector(|| "target".into())
+                .on_click(cx.listener(|view, _, _, _| {
+                    view.clicks.push(view.readings.last().copied());
+                }));
+            row().pl(px(self.left)).child(observe_layout(
+                target,
+                |bounds| bounds.size.width,
+                cx.listener(|view, width, _, _| view.readings.push(*width)),
+            ))
+        }
+    }
+
+    let (view, cx) = cx.add_window_view(|_, _| Example {
+        width: 80.,
+        ..Default::default()
+    });
+    for (left, width) in [(0., 80.), (20., 80.), (20., 120.)] {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.left = left;
+                view.width = width;
+                cx.notify();
+            });
+            window.draw(cx).clear(cx);
+        });
+        let bounds = cx.debug_bounds("target").unwrap();
+        assert_eq!(bounds.left(), px(left));
+        assert_eq!(bounds.size, size(px(width), px(20.)));
+        cx.simulate_click(bounds.center(), Modifiers::default());
+    }
+    cx.update(|_, cx| {
+        let view = view.read(cx);
+        assert_eq!(view.readings, [px(80.), px(120.)]);
+        assert_eq!(view.clicks, [Some(px(80.)), Some(px(80.)), Some(px(120.))]);
+    });
+}
+
+#[gpui::test]
+fn scrolling_moves_content_and_preserves_the_observed_viewport(cx: &mut TestAppContext) {
+    #[derive(Default)]
+    struct List {
+        viewports: Vec<Bounds<Pixels>>,
+        rows: Vec<Bounds<Pixels>>,
+    }
+
+    impl Render for List {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let row = observe_layout(
+                div().id("row").flex_none().h(px(240.)),
+                |b| b,
+                cx.listener(|list, bounds, _, _| list.rows.push(*bounds)),
+            );
+            let viewport = scroll("list").w(px(120.)).h(px(60.)).child(row);
+            div().p(px(10.)).child(observe_layout(
+                viewport,
+                |b| b,
+                cx.listener(|list, bounds, _, _| list.viewports.push(*bounds)),
+            ))
+        }
+    }
+
+    let (view, cx) = cx.add_window_view(|_, _| List::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.simulate_event(ScrollEvent {
+        position: point(px(40.), px(40.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-20.))),
+        ..Default::default()
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|_, cx| {
+        let list = view.read(cx);
+        assert_eq!(
+            list.viewports,
+            [Bounds::new(
+                point(px(10.), px(10.)),
+                size(px(120.), px(60.))
+            )]
+        );
+        assert_eq!(
+            list.rows.iter().map(|b| b.top()).collect::<Vec<_>>(),
+            [px(10.), px(-10.)]
+        );
+    });
 }
 
 #[gpui::test]

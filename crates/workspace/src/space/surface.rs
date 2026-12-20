@@ -146,16 +146,14 @@ impl Space {
         Some(id)
     }
 
-    fn drag(&mut self, event: &DragEvent, cx: &mut Context<Self>) {
+    fn drag(&mut self, event: &DragEvent, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
         match event.phase {
             DragPhase::Start => {}
             DragPhase::Cancel => self.cancel(cx),
-            DragPhase::Update => {
-                self.update(local(event.position, event.bounds), event.modifiers, cx)
-            }
+            DragPhase::Update => self.update(local(event.position, bounds), event.modifiers, cx),
             DragPhase::End => {
                 if let Some(mut active) = self.active.take() {
-                    active.update(local(event.position, event.bounds), event.modifiers);
+                    active.update(local(event.position, bounds), event.modifiers);
                     self.layout = active.edit.finish();
                     cx.notify();
                 }
@@ -288,9 +286,9 @@ impl SpaceElement {
                             handle.capture(
                                 ("region", id.0).into(),
                                 event,
-                                bounds,
                                 move |event, _, cx| {
-                                    let _ = weak.update(cx, |space, cx| space.drag(event, cx));
+                                    let _ =
+                                        weak.update(cx, |space, cx| space.drag(event, bounds, cx));
                                 },
                                 window,
                                 cx,

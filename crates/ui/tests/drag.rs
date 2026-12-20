@@ -1,6 +1,6 @@
 use gpui::{
     Context, Entity, InteractiveElement, IntoElement, Modifiers, MouseButton, ParentElement,
-    Render, Styled, TestAppContext, VisualTestContext, Window, div, point, px, size,
+    Render, Styled, TestAppContext, VisualTestContext, Window, div, point, px,
 };
 use lightforest_ui::gestures::drag::{DragEvent, DragExt, DragHandle, DragPhase, DragStart};
 
@@ -70,7 +70,7 @@ fn innermost_target_tracks_motion_outside_its_bounds(cx: &mut TestAppContext) {
         assert_eq!(start.modifiers, keys);
         assert_eq!(update.phase, DragPhase::Update);
         assert_eq!(update.displacement(), outside - origin);
-        assert_eq!(update.bounds.size, size(px(50.), px(50.)));
+        assert_eq!(update.origin, origin);
         assert_eq!(update.modifiers, shift);
         assert_eq!(end.phase, DragPhase::End);
         assert_eq!(end.position, outside);

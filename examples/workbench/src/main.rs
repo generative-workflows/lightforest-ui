@@ -1,12 +1,12 @@
 use gpui::{
-    AnyView, AppContext, Context, Div, Entity, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, WindowOptions, div, px,
+    AnyView, AppContext, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
+    Render, StatefulInteractiveElement, Styled, Window, WindowOptions, div, px,
 };
 use lightforest_ui::{
     components::{button, checkbox, label, progress, rule, switch},
     fonts,
     icons::{Lightforest, Tabler, icon},
-    layout::{Columns, column, grid, row, scroll, stack},
+    layout::{Columns, column, grid, row, stack},
     theme::Theme,
 };
 use lightforest_workspace::{
@@ -34,7 +34,11 @@ struct Layouts(Theme);
 
 impl Render for Layouts {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        scroll("layouts").child(column().p(px(16.)).child(layouts(&self.0)))
+        column()
+            .id("layouts")
+            .size_full()
+            .overflow_scroll()
+            .child(column().p(px(16.)).child(layouts(&self.0)))
     }
 }
 
@@ -153,15 +157,20 @@ impl Render for Samples {
             .child(rule(theme))
             .child(progress(theme, 0.68))
             .child(icons(theme));
-        scroll("workbench").bg(theme.canvas).child(
-            column()
-                .flex_none()
-                .min_h_full()
-                .items_center()
-                .justify_center()
-                .p(px(16.))
-                .child(samples),
-        )
+        column()
+            .id("workbench")
+            .size_full()
+            .overflow_scroll()
+            .bg(theme.canvas)
+            .child(
+                column()
+                    .flex_none()
+                    .min_h_full()
+                    .items_center()
+                    .justify_center()
+                    .p(px(16.))
+                    .child(samples),
+            )
     }
 }
 

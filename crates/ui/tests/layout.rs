@@ -3,12 +3,11 @@
 
 use gpui::{
     Bounds, Context, Div, InteractiveElement, IntoElement, Modifiers, ParentElement, Pixels,
-    Render, ScrollDelta, ScrollEvent, ScrollHandle, ScrollStrategy, StatefulInteractiveElement,
-    Styled, TestAppContext, UniformListScrollHandle, VisualTestContext, Window, div, point, px,
-    size,
+    Render, ScrollDelta, ScrollEvent, ScrollStrategy, StatefulInteractiveElement, Styled,
+    TestAppContext, UniformListScrollHandle, VisualTestContext, Window, div, point, px, size,
 };
 use lightforest_ui::layout::{
-    Columns, column, grid, native::virtual_rows, observe_layout, row, scroll, stack,
+    Columns, column, grid, native::virtual_rows, observe_layout, row, stack,
 };
 
 struct Example<F>(F);
@@ -198,7 +197,12 @@ fn scrolling_moves_content_and_preserves_the_observed_viewport(cx: &mut TestAppC
                 |b| b,
                 cx.listener(|list, bounds, _, _| list.rows.push(*bounds)),
             );
-            let viewport = scroll("list").w(px(120.)).h(px(60.)).child(row);
+            let viewport = column()
+                .id("list")
+                .w(px(120.))
+                .h(px(60.))
+                .overflow_y_scroll()
+                .child(row);
             div().p(px(10.)).child(observe_layout(
                 viewport,
                 |b| b,
@@ -229,20 +233,6 @@ fn scrolling_moves_content_and_preserves_the_observed_viewport(cx: &mut TestAppC
             [px(10.), px(-10.)]
         );
     });
-}
-
-#[gpui::test]
-fn scroll_has_a_bounded_viewport(cx: &mut TestAppContext) {
-    let handle = ScrollHandle::new();
-    let tracked = handle.clone();
-    draw(cx, move || {
-        div().w(px(160.)).h(px(100.)).child(
-            scroll("items")
-                .track_scroll(&tracked)
-                .child(div().flex_none().w(px(220.)).h(px(180.))),
-        )
-    });
-    assert_eq!(handle.max_offset(), point(px(60.), px(80.)));
 }
 
 #[gpui::test]

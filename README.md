@@ -10,7 +10,7 @@ Run the new Workbench from the repository root with `cargo run --locked -p workb
 
 ## Layout
 
-The five [layout containers](crates/ui/src/layout) take GPUI children and use explicit
+The four [layout containers](crates/ui/src/layout) take GPUI children and use explicit
 spacing. Resize the Workbench to compare the fixed and responsive grids. Short
 windows scroll through the examples.
 
@@ -21,8 +21,10 @@ windows scroll through the examples.
   views. Give it a bounded area, since GPUI measures the container before laying out its children.
 - `stack()` paints children over one another in order. Use `.absolute()` with edge
   offsets on a child to anchor it inside the stack.
-- `scroll("items")` fills its parent and scrolls on either axis. Use a stable ID and
-  `.flex_none()` on children that should keep their size.
+
+Use GPUI overflow methods on a bounded container to enable scrolling, as in
+`column().id("items").size_full().overflow_y_scroll()`. Give the container a stable
+ID and use `.flex_none()` on children that should keep their size.
 
 ```rust
 use gpui::{ParentElement, Styled, div, px};

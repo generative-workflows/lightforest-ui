@@ -1,14 +1,12 @@
-use gpui::{
-    AppContext, Context, CursorStyle, Div, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, div, px,
-};
-use lightforest_ui::components::{caption, label};
-use lightforest_ui::layout::row;
-use lightforest_ui::theme::Theme;
+use gpui::{CursorStyle, Div, InteractiveElement, ParentElement, Rgba, Styled, div, px};
 
-use super::gesture::{Handle, Landing, zones};
+use super::gesture::{Handle, zones};
 use super::surface::placed;
-use crate::layout::{Corner, Direction, EditOptions, Rect};
+use crate::layout::{Corner, Direction, Rect};
+
+const GRIP_MARK_WIDTH: f32 = 23.;
+const GRIP_MARK_HEIGHT: f32 = 2.;
+const GRIP_MARK_TOP: f32 = 4.;
 
 impl Handle {
     pub fn cursor(self, dragging: bool) -> CursorStyle {
@@ -27,113 +25,22 @@ impl Handle {
     }
 }
 
-struct Hint(Theme, Handle);
-
-impl Render for Hint {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let Self(ui, handle) = *self;
-        let text = match handle {
-            Handle::Grip => "Drag to move · Double-click to maximize",
-            Handle::Edge(_) => "Drag to resize",
-            Handle::Corner(_) => "Drag to resize both edges",
-        };
-        row()
-            .px(ui.gap * 2.)
-            .py(ui.gap)
-            .bg(ui.control)
-            .border_1()
-            .border_color(ui.border)
-            .rounded(ui.radius)
-            .shadow_md()
-            .child(label(&ui, text))
-    }
-}
-
-pub fn elements(frame: Rect, ui: Theme) -> impl Iterator<Item = impl IntoElement> {
-    zones(frame).enumerate().map(move |(i, (rect, handle))| {
+pub fn elements(frame: Rect, border: Rgba) -> impl Iterator<Item = Div> {
+    zones(frame).map(move |(rect, handle)| {
         let area = placed(rect)
-            .id(("handle", i))
             .block_mouse_except_scroll()
-            .cursor(handle.cursor(false))
-            .tooltip(move |_, cx| cx.new(|_| Hint(ui, handle)).into());
-        match handle {
-            Handle::Grip => area
-                .group("region-grip")
-                .flex()
-                .justify_center()
-                .items_center()
-                .child(row().gap(px(2.)).children((0..6).map(|_| {
-                    div()
-                        .size(px(3.))
-                        .rounded_full()
-                        .bg(ui.muted)
-                        .group_hover("region-grip", |dot| dot.bg(ui.accent))
-                }))),
-            Handle::Edge(dir) => {
-                let mark = match dir {
-                    Direction::Left | Direction::Right => div().w(px(2.)).h_full(),
-                    Direction::Up | Direction::Down => div().w_full().h(px(2.)),
-                };
-                area.group("region-edge")
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        mark.rounded_full()
-                            .group_hover("region-edge", |bar| bar.bg(ui.accent)),
-                    )
-            }
-            Handle::Corner(_) => area.rounded_full().hover(|c| c.bg(ui.accent)),
+            .cursor(handle.cursor(false));
+        if handle != Handle::Grip {
+            return area;
         }
+        area.flex().justify_center().pt(px(GRIP_MARK_TOP)).child(
+            div()
+                .w(px(GRIP_MARK_WIDTH))
+                .h(px(GRIP_MARK_HEIGHT))
+                .rounded(px(GRIP_MARK_HEIGHT * 0.5))
+                .bg(border),
+        )
     })
-}
-
-pub fn destination(ui: Theme, r: Rect, landing: Landing) -> Div {
-    let text = match landing {
-        Landing::Original => "Original position",
-        Landing::Swap => "Swap regions",
-        Landing::Place => "Drop here",
-    };
-    let badge = row()
-        .px(ui.gap * 2.)
-        .py(ui.gap)
-        .rounded(ui.radius)
-        .bg(ui.canvas)
-        .child(label(&ui, text).text_color(ui.accent).truncate());
-    placed(r)
-        .rounded(ui.gap * 2.)
-        .border_2()
-        .border_color(ui.accent)
-        .bg(ui.accent.opacity(0.09))
-        .flex()
-        .items_center()
-        .justify_center()
-        .overflow_hidden()
-        .child(badge)
-}
-
-pub fn move_help(ui: Theme, options: EditOptions) -> Div {
-    let key = |text, active| {
-        caption(&ui, text).text_color(if active { ui.accent } else { ui.foreground })
-    };
-    let hints = row()
-        .px(ui.gap * 3.)
-        .py(ui.gap * 1.5)
-        .gap(ui.gap * 4.)
-        .bg(ui.canvas)
-        .border_1()
-        .border_color(ui.border)
-        .rounded(ui.radius)
-        .child(key("Shift to float", options.force_float))
-        .child(key("Ctrl to skip alignment", options.disable_snapping))
-        .child(key("Esc to cancel", false));
-    row()
-        .absolute()
-        .bottom(ui.gap * 2.)
-        .left_0()
-        .right_0()
-        .justify_center()
-        .child(hints)
 }
 
 #[cfg(test)]

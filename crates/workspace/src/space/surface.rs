@@ -6,7 +6,8 @@ use gpui::{
     AnyView, App, AppContext, AvailableSpace, Bounds, Context, DispatchPhase, Div, Entity,
     EventEmitter, FocusHandle, HitboxBehavior, InteractiveElement, IntoElement, Modifiers,
     MouseButton, MouseDownEvent, ParentElement, PathBuilder, Pixels, Point, RenderImage,
-    RenderOnce, Styled, Task, Window, canvas, div, point, prelude::FluentBuilder, px, rgb, size,
+    RenderOnce, Styled, Task, Window, canvas, div, point, prelude::FluentBuilder, px, rgb, rgba,
+    size,
 };
 use image::{Frame, Rgba, RgbaImage};
 use lightforest_ui::gestures::drag::{DragEvent, DragHandle, DragPhase};
@@ -372,15 +373,17 @@ impl SpaceElement {
             };
             stage = stage.child(frame(ui, id, r, layout, true, view.clone()).opacity(opacity));
             if let Some(destination) = preview.destination {
-                let landing = gesture::landing(&preview, id, destination);
-                stage = stage.child(handles::destination(ui, destination, landing));
+                stage = stage.child(
+                    placed(destination)
+                        .rounded(ui.gap * 2.)
+                        .border_1()
+                        .border_color(ui.foreground)
+                        .bg(rgba(0xffffff0a)),
+                );
             }
         }
         for guide in preview.guides.into_iter().flatten() {
             stage = stage.child(placed(guide).bg(ui.accent).opacity(0.48));
-        }
-        if preview.ghost.is_some() {
-            stage = stage.child(handles::move_help(ui, options(window.modifiers())));
         }
         // Listen above the region content, respecting any occluding host overlay.
         stage.child(
@@ -467,14 +470,7 @@ pub fn placed(r: Rect) -> Div {
         .h(px(r.h))
 }
 
-fn frame(
-    ui: Theme,
-    id: RegionId,
-    r: Rect,
-    layout: &Layout,
-    floating: bool,
-    view: AnyView,
-) -> gpui::Stateful<Div> {
+fn frame(ui: Theme, id: RegionId, r: Rect, layout: &Layout, floating: bool, view: AnyView) -> Div {
     let border = if layout.focused() == Some(id) {
         ui.muted
     } else if floating {
@@ -529,12 +525,11 @@ fn frame(
             .inset_0(),
         );
     div()
-        .id(("frame", id.0))
         .absolute()
         .inset_0()
         .child(body)
         .when(!layout.maximized(), |frame| {
-            frame.children(handles::elements(r, ui))
+            frame.children(handles::elements(r, border))
         })
 }
 

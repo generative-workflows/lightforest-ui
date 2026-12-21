@@ -212,24 +212,3 @@ impl Gesture {
         self.edit.finish()
     }
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Landing {
-    Original,
-    Swap,
-    Place,
-}
-
-pub fn landing(preview: &Preview<'_>, moving: RegionId, destination: Rect) -> Landing {
-    for &(id, frame) in preview.frames {
-        if frame == destination {
-            if id == moving {
-                return Landing::Original;
-            }
-            if !preview.layout.floating(moving) && !preview.layout.floating(id) {
-                return Landing::Swap;
-            }
-        }
-    }
-    Landing::Place
-}

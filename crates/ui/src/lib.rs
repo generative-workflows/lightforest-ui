@@ -15,5 +15,6 @@ pub fn fonts() -> Vec<Cow<'static, [u8]>> {
     vec![
         Cow::Borrowed(include_bytes!("../assets/Inter-400.ttf")),
         Cow::Borrowed(include_bytes!("../assets/Inter-500.ttf")),
+        Cow::Borrowed(include_bytes!("../assets/Inter-600.ttf")),
     ]
 }

@@ -10,12 +10,17 @@ mod media_placeholder;
 mod navigation;
 mod progress;
 mod rule;
+mod scope;
+mod scroll_thumb;
+mod seek_track;
 mod sigil;
 mod slider_track;
 mod sparkbars;
 mod sparkline;
 mod switch;
+mod tabs;
 mod title;
+mod waveform;
 
 pub use button::button;
 pub use caption::caption;
@@ -26,12 +31,20 @@ pub use label::label;
 pub use labeled_dial::labeled_dial;
 pub use level_meter::level_meter;
 pub use media_placeholder::{MediaStatus, media_placeholder};
-pub use navigation::{navigation_message, navigation_status};
+pub use navigation::{
+    branch_header, footer_grip, footer_panel, group_header, navigation_heading, navigation_item,
+    navigation_message, navigation_status,
+};
 pub use progress::progress;
 pub use rule::rule;
+pub use scope::scope;
+pub use scroll_thumb::scroll_thumb;
+pub use seek_track::seek_track;
 pub use sigil::sigil;
 pub use slider_track::slider_track;
-pub use sparkbars::sparkbars;
+pub use sparkbars::{PlotSamples, axis_label, sparkbars, spectrum};
 pub use sparkline::sparkline;
 pub use switch::switch;
+pub use tabs::{choice_tab, control_strip, control_tab};
 pub use title::title;
+pub use waveform::waveform;

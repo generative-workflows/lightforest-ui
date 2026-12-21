@@ -1,10 +1,12 @@
 use gpui::{
-    Context, Div, FontWeight, IntoElement, ParentElement, Render, Styled, TestAppContext,
+    Axis, Context, Div, FontWeight, IntoElement, ParentElement, Render, Styled, TestAppContext,
     VisualTestContext, WhiteSpace, Window, div, px,
 };
 use lightforest_ui::components::{
-    MediaStatus, caption, elapsed_time, labeled_dial, level_meter, media_placeholder,
-    navigation_message, navigation_status, sigil, sparkbars, sparkline, title,
+    MediaStatus, PlotSamples, axis_label, caption, choice_tab, control_tab, elapsed_time,
+    labeled_dial, level_meter, media_placeholder, navigation_heading, navigation_message,
+    navigation_status, scope, scroll_thumb, seek_track, sigil, sparkbars, sparkline, spectrum,
+    title, waveform,
 };
 use lightforest_ui::theme::Theme;
 
@@ -181,4 +183,137 @@ fn title_and_caption_keep_their_type_sizes_and_truncate_at_both_scales() {
             assert!(style.text_overflow.is_some());
         }
     }
+}
+
+#[gpui::test]
+fn spectrum_keeps_each_channels_peaks_in_paint_order(cx: &mut TestAppContext) {
+    let window = draw(cx, |theme| {
+        spectrum(
+            theme,
+            [
+                (PlotSamples::full([0., 0.5, 0., 1.]), theme.accent),
+                (PlotSamples::full([1., 0., 0.25, 0.]), theme.warning),
+            ],
+        )
+        .w(px(2.))
+        .h(px(20.))
+    });
+    let theme = Theme::default();
+    assert_eq!(
+        painted_rects(window, theme.accent),
+        [(0., 10., 1., 10.), (1., 0., 1., 20.)]
+    );
+    assert_eq!(
+        painted_rects(window, theme.warning),
+        [(0., 0., 1., 20.), (1., 15., 1., 5.)]
+    );
+}
+
+#[gpui::test]
+fn scope_centers_its_reference_line_and_handles_gaps(cx: &mut TestAppContext) {
+    let window = draw(cx, |theme| {
+        scope(theme, PlotSamples::full([f32::NAN, -1., 0., 1., f32::NAN]))
+            .w(px(80.))
+            .h(px(40.))
+    });
+    let theme = Theme::default();
+    assert_eq!(
+        painted_rects(window, gpui::rgb(0x323232)),
+        [(0., 20., 80., 1.)]
+    );
+    assert_eq!(painted_rects(window, theme.surface).len(), 9);
+}
+
+#[gpui::test]
+fn playhead_draws_inside_the_trailing_edge_of_both_tracks(cx: &mut TestAppContext) {
+    let line = draw(cx, |theme| seek_track(theme, 1.).w(px(100.)));
+    assert_eq!(
+        painted_rects(line, Theme::default().foreground),
+        [(0., 13., 100., 2.), (98., 8., 2., 12.),]
+    );
+    assert_eq!(
+        painted_rects(line, gpui::rgba(0xfafafa38)),
+        [(0., 13., 100., 2.)]
+    );
+    let wave = draw(cx, |_| {
+        waveform(PlotSamples::full([0., 1., 0.5]), 1.)
+            .w(px(100.))
+            .h(px(30.))
+    });
+    assert_eq!(
+        painted_rects(wave, gpui::rgb(0xc084fc)),
+        [(98., 0., 2., 30.)]
+    );
+}
+
+#[test]
+fn choice_tabs_can_shrink_while_control_tabs_keep_their_width() {
+    let theme = Theme::default();
+    let mut settings = control_tab(&theme, "Odd", true);
+    let mut choice = choice_tab(&theme, "Output", true);
+    assert_eq!(settings.style().background, Some(theme.surface.into()));
+    assert_eq!(settings.style().flex_shrink, Some(0.));
+    assert_eq!(choice.style().flex_shrink, None);
+    assert_eq!(choice.style().border_widths.bottom, Some(px(2.).into()));
+    assert_eq!(
+        choice_tab(&theme, "Input", false).style().text.color,
+        Some(theme.muted.into())
+    );
+}
+
+#[gpui::test]
+fn zoom_preserves_the_bar_grid_and_playhead_between_bin_edges(cx: &mut TestAppContext) {
+    fn samples() -> PlotSamples<[f32; 6]> {
+        PlotSamples {
+            values: [0., 1., 0., 0., 0.5, 0.],
+            first: 2,
+            total: 10,
+            start: 0.225,
+            span: 0.5,
+        }
+    }
+    let chart = draw(cx, |theme| {
+        spectrum(theme, [(samples(), theme.accent)])
+            .w(px(100.))
+            .h(px(20.))
+    });
+    // A 200px strip translated by -45px. The first whole bin is at 60 - 45.
+    assert_eq!(
+        painted_rects(chart, Theme::default().accent),
+        [(15., 0., 19., 20.), (75., 10., 19., 10.)]
+    );
+    let wave = draw(cx, |_| waveform(samples(), 0.5).w(px(100.)).h(px(20.)));
+    assert_eq!(
+        painted_rects(wave, gpui::rgb(0xc084fc)),
+        [(54., 0., 2., 20.)]
+    );
+}
+
+#[gpui::test]
+fn scroll_thumb_insets_the_painted_area_and_widens_during_drag(cx: &mut TestAppContext) {
+    let theme = Theme::default();
+    let vertical = draw(cx, |theme| {
+        scroll_thumb(theme, Axis::Vertical, false).h(px(40.))
+    });
+    assert_eq!(
+        painted_rects(vertical, theme.control.blend(theme.hover)),
+        [(2., 4., 4., 32.)]
+    );
+    let horizontal = draw(cx, |theme| {
+        scroll_thumb(theme, Axis::Horizontal, true).w(px(22.))
+    });
+    assert_eq!(
+        painted_rects(horizontal, theme.foreground),
+        [(4., 0., 14., 6.)]
+    );
+}
+
+#[test]
+fn section_headings_and_axis_labels_use_their_own_type_styles() {
+    let theme = Theme::default();
+    let mut heading = navigation_heading(&theme, "Inputs");
+    assert_eq!(heading.style().text.font_weight, Some(FontWeight::SEMIBOLD));
+    let mut tick = axis_label(&theme, "1.0");
+    assert_eq!(tick.style().text.font_size, Some(px(10.).into()));
+    assert_eq!(tick.style().text.color, Some(theme.muted.into()));
 }

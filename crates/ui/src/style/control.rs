@@ -2,6 +2,9 @@ use gpui::{Div, ElementId, InteractiveElement, Stateful, StatefulInteractiveElem
 
 use crate::{layout::row, theme::Theme};
 
+/// Hairline color for panel edges, tab outlines and plot reference lines.
+pub const LINE: u32 = 0x323232;
+
 pub fn control(theme: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
     row()
         .id(id)

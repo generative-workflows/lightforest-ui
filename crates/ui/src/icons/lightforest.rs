@@ -7,6 +7,8 @@ icon_set! {
         ),
         Files("files") = outline!("M8 4h8l4 4v10H8z M15 4v5h5 M4 8v13h12"),
         Film("film") = outline!("M3 5h18v14H3z M10 9l5 3-5 3z"),
+        GroupDown("groupDown") = outline!("M5 9l7 7 7-7"),
+        GroupUp("groupUp") = outline!("M5 15l7-7 7 7"),
         Grip("grip") = outline!("M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01"),
         MediaEmpty("mediaEmpty") = outline!("M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6"),
         MediaError("mediaError") = outline!("M12 3L2 20h20z M12 9v4 M12 16v.3"),

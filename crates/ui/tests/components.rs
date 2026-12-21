@@ -1,12 +1,13 @@
 use gpui::{
     Axis, Context, Div, FontWeight, IntoElement, ParentElement, Render, Styled, TestAppContext,
-    VisualTestContext, WhiteSpace, Window, div, px,
+    VisualTestContext, WhiteSpace, Window, div, point, px, rgb,
 };
 use lightforest_ui::components::{
-    MediaStatus, PlotSamples, axis_label, caption, choice_tab, control_tab, elapsed_time,
-    labeled_dial, level_meter, media_placeholder, navigation_heading, navigation_message,
-    navigation_status, scope, scroll_thumb, seek_track, sigil, sparkbars, sparkline, spectrum,
-    title, waveform,
+    MediaStatus, PlotSamples, axis_label, caption, choice_tab, clip_face, control_tab,
+    elapsed_time, key_curve, labeled_dial, level_meter, media_placeholder, navigation_heading,
+    navigation_message, navigation_status, peak_envelope, playhead, range_track, scope,
+    scroll_thumb, seek_track, sigil, sparkbars, sparkline, spectrum, time_readout, time_scale,
+    title, track_grid, track_heading, waveform,
 };
 use lightforest_ui::theme::Theme;
 
@@ -22,6 +23,75 @@ fn draw(cx: &mut TestAppContext, example: fn(&Theme) -> Div) -> &mut VisualTestC
     let (_, window) = cx.add_window_view(|_, _| Example(example));
     window.update(|w, cx| w.draw(cx).clear(cx));
     window
+}
+
+#[gpui::test]
+fn timeline_visuals_draw_grid_playhead_and_brackets_at_supplied_positions(cx: &mut TestAppContext) {
+    let theme = Theme::default();
+    let grid = draw(cx, |theme| track_grid(theme, 2).w(px(200.)).h(px(40.)));
+    let lines: Vec<_> = painted_rects(grid, theme.border)
+        .into_iter()
+        .filter(|r| r.2 == 1.)
+        .collect();
+    assert_eq!(lines, [(0., 1., 1., 39.), (100., 1., 1., 39.)]);
+    let line = draw(cx, |theme| {
+        playhead(theme, 0.25, true).w(px(200.)).h(px(80.))
+    });
+    let cap = painted_rects(line, theme.foreground);
+    assert!(cap.contains(&(50., 0., 1., 80.)));
+    assert!(cap.contains(&(45., 0., 11., 1.)));
+    assert!(cap.contains(&(50., 10., 1., 1.)));
+    let range = draw(cx, |theme| range_track(theme, 0.25, 0.75).w(px(200.)));
+    assert_eq!(painted_rects(range, rgb(0x282828)), [(50., 0., 100., 12.)]);
+}
+
+#[gpui::test]
+fn crowded_ruler_and_lane_round_their_quarter_ticks_together(cx: &mut TestAppContext) {
+    let ruler = draw(cx, |theme| {
+        time_scale(theme, (0..14).map(|n| format!("{n:02}:00"))).w(px(237.))
+    });
+    let ticks = painted_rects(ruler, Theme::default().border);
+    let lane = draw(cx, |theme| track_grid(theme, 14).w(px(237.)).h(px(48.)));
+    let lines = painted_rects(lane, rgb(0x282828));
+    assert_eq!(ticks.len(), 42);
+    assert!(
+        ticks
+            .iter()
+            .map(|tick| tick.0)
+            .eq(lines.iter().map(|line| line.0))
+    );
+}
+
+#[gpui::test]
+fn track_colors_and_selection_are_independent_of_the_preview(cx: &mut TestAppContext) {
+    let window = draw(cx, |theme| {
+        let preview = peak_envelope(PlotSamples::full([0.5, 1.]), theme.accent);
+        div()
+            .w(px(240.))
+            .child(time_scale(theme, ["0".into(), "10".into()]))
+            .child(track_heading(theme, "Voice", theme.success, true).h(px(32.)))
+            .child(
+                clip_face(
+                    theme,
+                    "Spoken",
+                    theme.accent,
+                    true,
+                    [0.2, 0.1],
+                    Some(preview.into_any_element()),
+                )
+                .h(px(64.)),
+            )
+            .child(key_curve(theme, [point(0., 1.), point(1., 0.)], theme.success).h(px(32.)))
+            .child(time_readout(theme, "00:10:00:12"))
+    });
+    let theme = Theme::default();
+    let accents = painted_rects(window, theme.accent);
+    assert!(accents.contains(&(4., 42., 2., 12.)));
+    assert!(accents.contains(&(0., 64., 239., 18.)));
+    assert_eq!(
+        painted_rects(window, theme.selected),
+        [(0., 32., 240., 32.)]
+    );
 }
 
 #[gpui::test]

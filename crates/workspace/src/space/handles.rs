@@ -1,53 +1,16 @@
-use gpui::{CursorStyle, Div, InteractiveElement, ParentElement, Rgba, Styled, div, px};
+use gpui::{
+    AppContext, Context, CursorStyle, Div, InteractiveElement, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Window, div, px,
+};
+use lightforest_ui::components::{caption, label};
+use lightforest_ui::layout::row;
 use lightforest_ui::theme::Theme;
 
+use super::gesture::{Handle, Landing, zones};
 use super::surface::placed;
-use crate::layout::{Corner, Direction, Operation, Rect};
-
-const EDGE_REACH: f32 = 4.;
-const CORNER_REACH: f32 = 16.;
-const GRIP_WIDTH: f32 = 48.;
-const GRIP_HEIGHT: f32 = 12.;
-const GRIP_MARK_WIDTH: f32 = 23.;
-const GRIP_MARK_HEIGHT: f32 = 2.;
-const GRIP_MARK_TOP: f32 = 4.;
-const GRIP_HOVER_OPACITY: f32 = 0.8;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Handle {
-    Grip,
-    Edge(Direction),
-    Corner(Corner),
-}
+use crate::layout::{Corner, Direction, EditOptions, Rect};
 
 impl Handle {
-    pub fn hit_test(frame: Rect, point: [f32; 2]) -> Option<Self> {
-        // The last painted handle wins, just as it does in GPUI.
-        zones(frame)
-            .rev()
-            .find_map(|(rect, handle)| rect.contains(point).then_some(handle))
-    }
-
-    pub fn nearest_corner(frame: Rect, [x, y]: [f32; 2]) -> Self {
-        Self::Corner(
-            match (x < frame.x + frame.w * 0.5, y < frame.y + frame.h * 0.5) {
-                (true, true) => Corner::TopLeft,
-                (false, true) => Corner::TopRight,
-                (true, false) => Corner::BottomLeft,
-                (false, false) => Corner::BottomRight,
-            },
-        )
-    }
-
-    pub fn operation(self, detach: bool) -> Operation {
-        match self {
-            Self::Grip => Operation::Move,
-            Self::Edge(dir) => Operation::ResizeEdge(dir),
-            Self::Corner(corner) if detach => Operation::DetachAndResize(corner),
-            Self::Corner(corner) => Operation::ResizeCorner(corner),
-        }
-    }
-
     pub fn cursor(self, dragging: bool) -> CursorStyle {
         match self {
             Self::Grip if dragging => CursorStyle::ClosedHand,
@@ -64,82 +27,113 @@ impl Handle {
     }
 }
 
-// Extend each corner along the two adjoining edges, leaving the interior clickable.
-fn zones(r: Rect) -> impl DoubleEndedIterator<Item = (Rect, Handle)> {
-    let reach = EDGE_REACH;
-    let horizontal = |x, y, w| Rect {
-        x,
-        y: y - reach,
-        w,
-        h: 2. * reach,
-    };
-    let vertical = |x, y, h| Rect {
-        x: x - reach,
-        y,
-        w: 2. * reach,
-        h,
-    };
-    let right = r.x + r.w;
-    let bottom = r.y + r.h;
-    let w = CORNER_REACH.min(r.w * 0.5);
-    let h = CORNER_REACH.min(r.h * 0.5);
-    let left_end = r.x - reach;
-    let right_end = right - w;
-    let top_end = r.y - reach;
-    let bottom_end = bottom - h;
-    let top_left = Handle::Corner(Corner::TopLeft);
-    let top_right = Handle::Corner(Corner::TopRight);
-    let bottom_left = Handle::Corner(Corner::BottomLeft);
-    let bottom_right = Handle::Corner(Corner::BottomRight);
-    let grip = Rect {
-        x: r.x + (r.w - GRIP_WIDTH).max(0.) * 0.5,
-        y: r.y,
-        w: GRIP_WIDTH.min(r.w),
-        h: GRIP_HEIGHT.min(r.h),
-    };
-    [
-        (horizontal(r.x, r.y, r.w), Handle::Edge(Direction::Up)),
-        (horizontal(r.x, bottom, r.w), Handle::Edge(Direction::Down)),
-        (vertical(r.x, r.y, r.h), Handle::Edge(Direction::Left)),
-        (vertical(right, r.y, r.h), Handle::Edge(Direction::Right)),
-        (horizontal(left_end, r.y, w + reach), top_left),
-        (vertical(r.x, top_end, h + reach), top_left),
-        (horizontal(right_end, r.y, w + reach), top_right),
-        (vertical(right, top_end, h + reach), top_right),
-        (horizontal(left_end, bottom, w + reach), bottom_left),
-        (vertical(r.x, bottom_end, h + reach), bottom_left),
-        (horizontal(right_end, bottom, w + reach), bottom_right),
-        (vertical(right, bottom_end, h + reach), bottom_right),
-        (grip, Handle::Grip),
-    ]
-    .into_iter()
+struct Hint(Theme, Handle);
+
+impl Render for Hint {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let Self(ui, handle) = *self;
+        let text = match handle {
+            Handle::Grip => "Drag to move · Double-click to maximize",
+            Handle::Edge(_) => "Drag to resize",
+            Handle::Corner(_) => "Drag to resize both edges",
+        };
+        row()
+            .px(ui.gap * 2.)
+            .py(ui.gap)
+            .bg(ui.control)
+            .border_1()
+            .border_color(ui.border)
+            .rounded(ui.radius)
+            .shadow_md()
+            .child(label(&ui, text))
+    }
 }
 
-pub fn elements(frame: Rect, ui: Theme, border: Rgba) -> impl Iterator<Item = Div> {
-    zones(frame).map(move |(rect, handle)| {
+pub fn elements(frame: Rect, ui: Theme) -> impl Iterator<Item = impl IntoElement> {
+    zones(frame).enumerate().map(move |(i, (rect, handle))| {
         let area = placed(rect)
+            .id(("handle", i))
             .block_mouse_except_scroll()
-            .cursor(handle.cursor(false));
-        if handle != Handle::Grip {
-            return area;
+            .cursor(handle.cursor(false))
+            .tooltip(move |_, cx| cx.new(|_| Hint(ui, handle)).into());
+        match handle {
+            Handle::Grip => area
+                .group("region-grip")
+                .flex()
+                .justify_center()
+                .items_center()
+                .child(row().gap(px(2.)).children((0..6).map(|_| {
+                    div()
+                        .size(px(3.))
+                        .rounded_full()
+                        .bg(ui.muted)
+                        .group_hover("region-grip", |dot| dot.bg(ui.accent))
+                }))),
+            Handle::Edge(dir) => {
+                let mark = match dir {
+                    Direction::Left | Direction::Right => div().w(px(2.)).h_full(),
+                    Direction::Up | Direction::Down => div().w_full().h(px(2.)),
+                };
+                area.group("region-edge")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        mark.rounded_full()
+                            .group_hover("region-edge", |bar| bar.bg(ui.accent)),
+                    )
+            }
+            Handle::Corner(_) => area.rounded_full().hover(|c| c.bg(ui.accent)),
         }
-        let hover = Rgba {
-            a: ui.foreground.a * GRIP_HOVER_OPACITY,
-            ..ui.foreground
-        };
-        area.group("region-grip")
-            .flex()
-            .justify_center()
-            .pt(px(GRIP_MARK_TOP))
-            .child(
-                div()
-                    .w(px(GRIP_MARK_WIDTH))
-                    .h(px(GRIP_MARK_HEIGHT))
-                    .rounded(px(GRIP_MARK_HEIGHT * 0.5))
-                    .bg(border)
-                    .group_hover("region-grip", |mark| mark.bg(hover)),
-            )
     })
+}
+
+pub fn destination(ui: Theme, r: Rect, landing: Landing) -> Div {
+    let text = match landing {
+        Landing::Original => "Original position",
+        Landing::Swap => "Swap regions",
+        Landing::Place => "Drop here",
+    };
+    let badge = row()
+        .px(ui.gap * 2.)
+        .py(ui.gap)
+        .rounded(ui.radius)
+        .bg(ui.canvas)
+        .child(label(&ui, text).text_color(ui.accent).truncate());
+    placed(r)
+        .rounded(ui.gap * 2.)
+        .border_2()
+        .border_color(ui.accent)
+        .bg(ui.accent.opacity(0.09))
+        .flex()
+        .items_center()
+        .justify_center()
+        .overflow_hidden()
+        .child(badge)
+}
+
+pub fn move_help(ui: Theme, options: EditOptions) -> Div {
+    let key = |text, active| {
+        caption(&ui, text).text_color(if active { ui.accent } else { ui.foreground })
+    };
+    let hints = row()
+        .px(ui.gap * 3.)
+        .py(ui.gap * 1.5)
+        .gap(ui.gap * 4.)
+        .bg(ui.canvas)
+        .border_1()
+        .border_color(ui.border)
+        .rounded(ui.radius)
+        .child(key("Shift to float", options.force_float))
+        .child(key("Ctrl to skip alignment", options.disable_snapping))
+        .child(key("Esc to cancel", false));
+    row()
+        .absolute()
+        .bottom(ui.gap * 2.)
+        .left_0()
+        .right_0()
+        .justify_center()
+        .child(hints)
 }
 
 #[cfg(test)]
@@ -154,7 +148,7 @@ mod tests {
     };
 
     #[test]
-    fn corners_extend_along_both_edges_without_covering_content() {
+    fn corners_require_a_press_near_both_edges() {
         let down_right = CursorStyle::ResizeUpLeftDownRight;
         let down_left = CursorStyle::ResizeUpRightDownLeft;
         for (corner, x, y, dx, dy, cursor) in [
@@ -165,9 +159,9 @@ mod tests {
         ] {
             let hit = |i: f32, j: f32| Handle::hit_test(FRAME, [x + dx * i, y + dy * j]);
             let handle = Handle::Corner(corner);
-            assert_eq!(hit(15., 3.), Some(handle));
-            assert_eq!(hit(3., 15.), Some(handle));
-            assert_eq!(hit(-3., -3.), Some(handle));
+            assert_eq!(hit(15., 3.), None);
+            assert_eq!(hit(3., 15.), None);
+            assert_eq!(hit(-2., -2.), Some(handle));
             assert_eq!(hit(6., 6.), None);
             assert_eq!(hit(-5., 0.), None);
             assert_eq!(handle.cursor(false), cursor);
@@ -180,14 +174,14 @@ mod tests {
         let grip = Handle::hit_test(FRAME, [180., 21.]).unwrap();
         assert_eq!(grip.cursor(false), CursorStyle::OpenHand);
         assert_eq!(grip.cursor(true), CursorStyle::ClosedHand);
-        assert_eq!(Handle::hit_test(FRAME, [180., 31.]), Some(grip));
+        assert_eq!(Handle::hit_test(FRAME, [180., 30.]), Some(grip));
         assert_eq!(Handle::hit_test(FRAME, [180., 33.]), None);
         assert_eq!(
             Handle::hit_test(FRAME, [48., 21.]),
             Some(Handle::Edge(Direction::Up))
         );
         assert_eq!(
-            Handle::hit_test(FRAME, [33., 39.]),
+            Handle::hit_test(FRAME, [32., 39.]),
             Some(Handle::Edge(Direction::Left))
         );
     }

@@ -133,7 +133,7 @@ impl Edit {
         }
     }
 
-    /// The optional fit at the current pointer. Moving alone never accepts it.
+    /// A secondary fit at the pointer that requires a pause over the same slot.
     pub fn fit_target(&self) -> Option<Rect> {
         self.fit_target
     }
@@ -141,10 +141,14 @@ impl Edit {
     /// Apply this update's fit to the preview and the proposed placement.
     pub fn accept_fit(&mut self) {
         if let Some(slot) = self.fit_target {
-            self.proposed.lift(self.region, slot);
-            self.destination = Some(slot);
-            self.guides = [None; 2];
+            self.fit(slot);
         }
+    }
+
+    fn fit(&mut self, slot: Rect) {
+        self.proposed.lift(self.region, slot);
+        self.destination = Some(slot);
+        self.guides = [None; 2];
     }
 
     /// Use surface-local coordinates. Drop the edit to cancel it.
@@ -153,14 +157,17 @@ impl Edit {
             return;
         }
         let delta = [pointer[0] - self.start[0], pointer[1] - self.start[1]];
+        let moved = delta[0].hypot(delta[1]) > 3.;
+        // The threshold protects a click. Once a tile has lifted, dragging
+        // back to the starting point is still a floating resize.
+        if self.detach && !moved && !self.proposed.floating(self.region) {
+            return;
+        }
         self.proposed.clone_from(&self.original);
         self.guides = [None; 2];
         self.destination = None;
-        let moved = delta[0].hypot(delta[1]) > 3.;
         if self.edges != [None, None] {
-            if moved || !self.detach {
-                self.resize(delta, !options.disable_snapping);
-            }
+            self.resize(delta, !options.disable_snapping);
             self.frames = self.proposed.frames(self.surface);
         } else if moved || self.ghost.is_some() {
             self.move_to(pointer, options);
@@ -241,6 +248,12 @@ impl Edit {
         }
 
         if !options.disable_snapping {
+            // The grip can be far from the center of the moving frame.
+            let origin = [r.x + r.w * 0.5, r.y + r.h * 0.5];
+            if let Some(slot) = self.targets.pocket(moved).filter(|s| !s.contains(origin)) {
+                self.fit(slot);
+                return;
+            }
             self.fit_target = self.targets.pocket_at(r, p);
             let (offset, guides) = self.targets.align(moved, [0.; 2], [None, None]);
             moved.x += offset[0];

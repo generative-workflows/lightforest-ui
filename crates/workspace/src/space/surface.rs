@@ -1,63 +1,90 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::Instant;
 
 use gpui::{
     AnyView, App, AppContext, AvailableSpace, Bounds, Context, DispatchPhase, Div, Entity,
-    FocusHandle, InteractiveElement, IntoElement, Modifiers, MouseButton, MouseDownEvent,
-    ParentElement, PathBuilder, Pixels, Point, RenderImage, RenderOnce, Styled, Task, Window,
-    canvas, div, point, prelude::FluentBuilder, px, rgb, rgba, size,
+    EventEmitter, FocusHandle, HitboxBehavior, InteractiveElement, IntoElement, Modifiers,
+    MouseButton, MouseDownEvent, ParentElement, PathBuilder, Pixels, Point, RenderImage,
+    RenderOnce, Styled, Task, Window, canvas, div, point, prelude::FluentBuilder, px, rgb, size,
 };
 use image::{Frame, Rgba, RgbaImage};
 use lightforest_ui::gestures::drag::{DragEvent, DragHandle, DragPhase};
 use lightforest_ui::theme::Theme;
 
-use super::handles::{self, Handle};
-use crate::layout::{Edit, EditOptions, Layout, Preview, Rect, RegionId, Surface};
-
-const FIT_DWELL: Duration = Duration::from_millis(350);
-const FIT_TOLERANCE: f32 = 4.;
+use super::gesture::{self, Action, Gesture, Press};
+use super::handles;
+use crate::layout::{EditOptions, Layout, Preview, Rect, RegionId, Surface};
 
 /// The interactive state of one surface. Use [space] to supply the live region views.
 pub struct Space {
     layout: Layout,
     active: Option<ActiveEdit>,
+    transition: Option<Transition>,
     drags: DragHandle,
     focus: FocusHandle,
     grid: Arc<RenderImage>,
 }
 
-struct ActiveEdit {
-    handle: Handle,
-    edit: Edit,
-    hover: Option<Hover>,
+/// A move released beyond this surface. A host can claim it by calling
+/// [Space::set_layout] in its handler. Otherwise the previewed move lands locally.
+/// The position is in window coordinates so the host can hit-test its own targets.
+#[derive(Clone, Copy, Debug)]
+pub struct RegionDroppedOutside {
+    pub region: RegionId,
+    pub position: Point<Pixels>,
 }
 
-struct Hover {
-    slot: Rect,
-    anchor: [f32; 2],
-    state: Dwell,
+impl EventEmitter<RegionDroppedOutside> for Space {}
+
+// Animate the displayed frames only. Layout and undo see the committed result.
+struct Transition {
+    start: Instant,
+    before: Layout,
+    released: Option<(RegionId, Rect)>,
 }
 
-enum Dwell {
-    Waiting { _timer: Task<()> },
-    Ready,
-}
-
-impl ActiveEdit {
-    fn update(&mut self, pointer: [f32; 2], keys: Modifiers) {
-        self.edit.update(pointer, options(keys));
-        let Some(hover) = &self.hover else { return };
-        // Measure from the start of the dwell so slow movement also breaks it.
-        let [x, y] = hover.anchor;
-        if self.edit.fit_target() != Some(hover.slot)
-            || (pointer[0] - x).hypot(pointer[1] - y) > FIT_TOLERANCE
-        {
-            self.hover = None;
-        } else if matches!(hover.state, Dwell::Ready) {
-            self.edit.accept_fit();
+impl Transition {
+    fn sample(
+        &self,
+        surface: Surface,
+        frames: &[(RegionId, Rect)],
+        now: Instant,
+    ) -> Option<Vec<(RegionId, Rect)>> {
+        let t = now.duration_since(self.start).as_secs_f32() / 0.145;
+        if t >= 1. {
+            return None;
         }
+        let remaining = (1. - t).powi(3);
+        let mut from: HashMap<_, _> = self.before.frames(surface).into_iter().collect();
+        if let Some((id, ghost)) = self.released {
+            from.insert(id, ghost);
+        }
+        let mut animated = Vec::with_capacity(frames.len());
+        for &(id, target) in frames {
+            let old = from
+                .get(&id)
+                .copied()
+                .unwrap_or_else(|| target.centered(target.w * 0.9, target.h * 0.9));
+            let r = Rect {
+                x: target.x + (old.x - target.x) * remaining,
+                y: target.y + (old.y - target.y) * remaining,
+                w: target.w + (old.w - target.w) * remaining,
+                h: target.h + (old.h - target.h) * remaining,
+            };
+            // A swap must never animate through another region.
+            if animated.iter().any(|&(_, other)| r.intersects(other)) {
+                return None;
+            }
+            animated.push((id, r));
+        }
+        (animated != frames).then_some(animated)
     }
+}
+
+struct ActiveEdit {
+    gesture: Gesture,
+    timer: Option<Task<()>>,
 }
 
 impl Space {
@@ -74,6 +101,7 @@ impl Space {
             Self {
                 layout,
                 active: None,
+                transition: None,
                 drags: DragHandle::new(cx),
                 focus: cx.focus_handle(),
                 grid: dot_grid(),
@@ -87,8 +115,19 @@ impl Space {
 
     pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
         self.cancel(cx);
-        self.layout = layout;
-        cx.notify();
+        if self.layout != layout {
+            self.commit(layout, None, cx);
+            cx.notify();
+        }
+    }
+
+    fn commit(&mut self, layout: Layout, released: Option<(RegionId, Rect)>, cx: &App) {
+        let before = std::mem::replace(&mut self.layout, layout);
+        self.transition = Some(Transition {
+            start: cx.background_executor().now(),
+            before,
+            released,
+        });
     }
 
     fn cancel(&mut self, cx: &mut Context<Self>) {
@@ -107,40 +146,42 @@ impl Space {
         cx: &mut Context<Self>,
     ) -> Option<RegionId> {
         let p = local(event.position, bounds);
-        let (id, frame, hit) =
-            self.layout
-                .frames(surface)
-                .into_iter()
-                .rev()
-                .find_map(|(id, frame)| {
-                    let hit = Handle::hit_test(frame, p);
-                    (hit.is_some() || frame.contains(p)).then_some((id, frame, hit))
-                })?;
+        let keys = event.modifiers;
+        let modified = !keys.control && (keys.alt || (!cfg!(target_os = "macos") && keys.platform));
+        let mode = if modified && keys.shift {
+            Press::Resize
+        } else if modified {
+            Press::Move
+        } else if event.click_count == 2 {
+            Press::Double
+        } else {
+            Press::Single
+        };
+        let (id, action) = gesture::press(&self.layout, surface, p, mode)?;
         if self.layout.focused() != Some(id) {
             self.layout.focus(id);
             cx.notify();
         }
-        let keys = event.modifiers;
-        let modified = !keys.control && (keys.alt || (!cfg!(target_os = "macos") && keys.platform));
-        if !modified && hit == Some(Handle::Grip) && event.click_count == 2 {
-            self.layout.toggle_maximized();
-            cx.stop_propagation();
+        if self.transition.take().is_some() {
             cx.notify();
-            return None;
         }
-        let handle = match (modified, keys.shift) {
-            (true, true) => Handle::nearest_corner(frame, p),
-            (true, false) => Handle::Grip,
-            (false, _) => hit?,
+        let handle = match action {
+            Action::Focus => return None,
+            Action::Maximize => {
+                let mut next = self.layout.clone();
+                next.toggle_maximized();
+                self.commit(next, None, cx);
+                cx.stop_propagation();
+                cx.notify();
+                return None;
+            }
+            Action::Drag(handle) => handle,
         };
-        let edit = self
-            .layout
-            .edit(surface, id, p, handle.operation(modified))?;
+        let gesture = Gesture::new(&self.layout, surface, id, p, handle, mode)?;
         self.focus.focus(window, cx);
         self.active = Some(ActiveEdit {
-            handle,
-            edit,
-            hover: None,
+            gesture,
+            timer: None,
         });
         cx.notify();
         Some(id)
@@ -152,42 +193,64 @@ impl Space {
             DragPhase::Cancel => self.cancel(cx),
             DragPhase::Update => self.update(local(event.position, bounds), event.modifiers, cx),
             DragPhase::End => {
-                if let Some(mut active) = self.active.take() {
-                    active.update(local(event.position, bounds), event.modifiers);
-                    self.layout = active.edit.finish();
-                    cx.notify();
+                let Some(active) = &mut self.active else {
+                    return;
+                };
+                let p = local(event.position, bounds);
+                active
+                    .gesture
+                    .update(p, options(event.modifiers), cx.background_executor().now());
+                if let Some(region) = active.gesture.outside_drop(p) {
+                    cx.emit(RegionDroppedOutside {
+                        region,
+                        position: event.position,
+                    });
+                    // Let the host replace the layout first. set_layout cancels the
+                    // gesture, so a transfer never records an intermediate move.
+                    let owner = cx.weak_entity();
+                    cx.defer(move |cx| {
+                        let _ = owner.update(cx, Self::finish);
+                    });
+                } else {
+                    self.finish(cx);
                 }
             }
         }
+    }
+
+    fn finish(&mut self, cx: &mut Context<Self>) {
+        let Some(active) = self.active.take() else {
+            return;
+        };
+        if let Some(released) = active.gesture.preview().ghost {
+            self.commit(active.gesture.finish(), Some(released), cx);
+        } else {
+            self.layout = active.gesture.finish();
+        }
+        cx.notify();
     }
 
     fn update(&mut self, pointer: [f32; 2], keys: Modifiers, cx: &mut Context<Self>) {
         let Some(active) = &mut self.active else {
             return;
         };
-        active.update(pointer, keys);
-        if active.hover.is_none()
-            && let Some(slot) = active.edit.fit_target()
-        {
-            let delay = cx.background_executor().timer(FIT_DWELL);
-            let timer = cx.spawn(async move |owner, cx| {
-                delay.await;
-                let _ = owner.update(cx, |space, cx| {
-                    if let Some(active) = &mut space.active
-                        && let Some(hover) = &mut active.hover
-                        && hover.slot == slot
-                        && hover.anchor == pointer
-                    {
-                        hover.state = Dwell::Ready;
-                        active.edit.accept_fit();
-                        cx.notify();
-                    }
-                });
-            });
-            active.hover = Some(Hover {
-                slot,
-                anchor: pointer,
-                state: Dwell::Waiting { _timer: timer },
+        let previous = active.gesture.deadline();
+        let now = cx.background_executor().now();
+        active.gesture.update(pointer, options(keys), now);
+        if active.gesture.deadline() != previous {
+            active.timer = active.gesture.deadline().map(|deadline| {
+                let delay = cx
+                    .background_executor()
+                    .timer(deadline.saturating_duration_since(now));
+                cx.spawn(async move |owner, cx| {
+                    delay.await;
+                    let _ = owner.update(cx, |space, cx| {
+                        if let Some(active) = &mut space.active {
+                            active.gesture.tick(cx.background_executor().now());
+                            cx.notify();
+                        }
+                    });
+                })
             });
         }
         cx.notify();
@@ -235,7 +298,7 @@ impl SpaceElement {
         self
     }
 
-    fn stage(self, bounds: Bounds<Pixels>, cx: &App) -> Div {
+    fn stage(self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> Div {
         let ui = self.theme;
         let surface = Surface {
             bounds: Rect {
@@ -263,48 +326,25 @@ impl SpaceElement {
                     });
                 }
             })
-            .child(state.drags.tracker())
             .child(
-                canvas(
-                    |_, _, _| (),
-                    move |b, _, window, _| {
-                        paint_grid(b, grid, window);
-                        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                            if phase != DispatchPhase::Capture
-                                || event.button != MouseButton::Left
-                                || !bounds.contains(&event.position)
-                            {
-                                return;
-                            }
-                            let Some(id) = owner.update(cx, |space, cx| {
-                                space.press(event, bounds, surface, window, cx)
-                            }) else {
-                                return;
-                            };
-                            let handle = owner.read(cx).drags.clone();
-                            let weak = owner.downgrade();
-                            handle.capture(
-                                ("region", id.0).into(),
-                                event,
-                                move |event, _, cx| {
-                                    let _ =
-                                        weak.update(cx, |space, cx| space.drag(event, bounds, cx));
-                                },
-                                window,
-                                cx,
-                            );
-                        });
-                    },
-                )
-                .absolute()
-                .inset_0(),
-            );
+                canvas(|_, _, _| (), move |b, _, w, _| paint_grid(b, grid, w))
+                    .absolute()
+                    .inset_0(),
+            )
+            .child(state.drags.tracker());
 
-        let frames;
+        let mut frames;
         let preview = if let Some(active) = &state.active {
-            active.edit.preview()
+            active.gesture.preview()
         } else {
             frames = state.layout.frames(surface);
+            if let Some(change) = &state.transition
+                && let Some(animated) =
+                    change.sample(surface, &frames, cx.background_executor().now())
+            {
+                frames = animated;
+                window.request_animation_frame();
+            }
             Preview {
                 layout: &state.layout,
                 frames: &frames,
@@ -332,19 +372,50 @@ impl SpaceElement {
             };
             stage = stage.child(frame(ui, id, r, layout, true, view.clone()).opacity(opacity));
             if let Some(destination) = preview.destination {
-                stage = stage.child(
-                    placed(destination)
-                        .rounded(ui.gap * 2.)
-                        .border_1()
-                        .border_color(ui.foreground)
-                        .bg(rgba(0xffffff0a)),
-                );
+                let landing = gesture::landing(&preview, id, destination);
+                stage = stage.child(handles::destination(ui, destination, landing));
             }
         }
         for guide in preview.guides.into_iter().flatten() {
             stage = stage.child(placed(guide).bg(ui.accent).opacity(0.48));
         }
-        stage
+        if preview.ghost.is_some() {
+            stage = stage.child(handles::move_help(ui, options(window.modifiers())));
+        }
+        // Listen above the region content, respecting any occluding host overlay.
+        stage.child(
+            canvas(
+                |b, w, _| w.insert_hitbox(b, HitboxBehavior::Normal),
+                move |_, hitbox, window, _| {
+                    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Capture
+                            || event.button != MouseButton::Left
+                            || !hitbox.is_hovered(window)
+                        {
+                            return;
+                        }
+                        let Some(id) = owner.update(cx, |space, cx| {
+                            space.press(event, bounds, surface, window, cx)
+                        }) else {
+                            return;
+                        };
+                        let handle = owner.read(cx).drags.clone();
+                        let weak = owner.downgrade();
+                        handle.capture(
+                            ("region", id.0).into(),
+                            event,
+                            move |event, _, cx| {
+                                let _ = weak.update(cx, |space, cx| space.drag(event, bounds, cx));
+                            },
+                            window,
+                            cx,
+                        );
+                    });
+                },
+            )
+            .absolute()
+            .inset_0(),
+        )
     }
 }
 
@@ -365,8 +436,8 @@ impl RenderOnce for SpaceElement {
                             .read(cx)
                             .active
                             .as_ref()
-                            .map(|active| active.handle.cursor(true));
-                        let mut stage = self.stage(bounds, cx).into_any_element();
+                            .map(|active| active.gesture.handle().cursor(true));
+                        let mut stage = self.stage(bounds, window, cx).into_any_element();
                         stage.prepaint_as_root(
                             bounds.origin,
                             bounds.size.map(AvailableSpace::Definite),
@@ -396,7 +467,14 @@ pub fn placed(r: Rect) -> Div {
         .h(px(r.h))
 }
 
-fn frame(ui: Theme, id: RegionId, r: Rect, layout: &Layout, floating: bool, view: AnyView) -> Div {
+fn frame(
+    ui: Theme,
+    id: RegionId,
+    r: Rect,
+    layout: &Layout,
+    floating: bool,
+    view: AnyView,
+) -> gpui::Stateful<Div> {
     let border = if layout.focused() == Some(id) {
         ui.muted
     } else if floating {
@@ -451,11 +529,12 @@ fn frame(ui: Theme, id: RegionId, r: Rect, layout: &Layout, floating: bool, view
             .inset_0(),
         );
     div()
+        .id(("frame", id.0))
         .absolute()
         .inset_0()
         .child(body)
         .when(!layout.maximized(), |frame| {
-            frame.children(handles::elements(r, ui, border))
+            frame.children(handles::elements(r, ui))
         })
 }
 

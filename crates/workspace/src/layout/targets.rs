@@ -87,6 +87,109 @@ impl SnapTargets {
         (delta, guides)
     }
 
+    /// Fit a bounded hole or extend a row or column. The same target is used
+    /// for the outline and for placement. No search along the drag path.
+    pub fn pocket(&self, frame: Rect) -> Option<Rect> {
+        let x = frame.x + frame.w * 0.5;
+        let y = frame.y + frame.h * 0.5;
+        if !self.area.contains([x, y]) || self.neighbors.len() < 2 {
+            return None;
+        }
+        let distance = |r: Rect| {
+            let dx = x - (r.x + r.w * 0.5);
+            let dy = y - (r.y + r.h * 0.5);
+            dx.hypot(dy)
+        };
+
+        self.gaps_at([x, y])
+            .filter_map(|(r, walls)| {
+                let sx = r.w / frame.w;
+                let sy = r.h / frame.h;
+                // Require a deliberate approach to the center. Open canvas and
+                // thin strips should never capture an ordinary alignment drag.
+                (walls >= 2
+                    && r.w >= MIN_WIDTH
+                    && r.h >= MIN_HEIGHT
+                    && (0.65..=1.5).contains(&sx)
+                    && (0.65..=1.5).contains(&sy)
+                    && sx.max(sy) <= ASPECT_TOLERANCE * sx.min(sy)
+                    && distance(r) <= (0.24 * r.w.min(r.h)).min(56.))
+                .then_some(r)
+            })
+            .chain(self.extensions(frame))
+            .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
+    }
+
+    fn extensions(&self, frame: Rect) -> impl Iterator<Item = Rect> + '_ {
+        [true, false]
+            .into_iter()
+            .flat_map(move |horizontal| {
+                [true, false]
+                    .into_iter()
+                    .filter_map(move |after| self.extension(frame, horizontal, after))
+            })
+            .filter(move |r| {
+                let dx = frame.x + frame.w * 0.5 - (r.x + r.w * 0.5);
+                let dy = frame.y + frame.h * 0.5 - (r.y + r.h * 0.5);
+                dx.hypot(dy) <= (0.30 * r.w.min(r.h)).min(72.)
+            })
+    }
+
+    // Use the end region to set row height. Only one edge has to line up,
+    // so a row of panels with uneven bottoms still has a meaningful top.
+    fn extension(&self, frame: Rect, horizontal: bool, after: bool) -> Option<Rect> {
+        // Transposition lets columns use exactly the same rules as rows.
+        let orient = |r: Rect| oriented(r, horizontal);
+        let moving = orient(frame);
+        let x = moving.x + moving.w * 0.5;
+        let y = moving.y + moving.h * 0.5;
+        let mut neighbors = self.neighbors.iter().copied().map(orient);
+        let end = neighbors
+            .clone()
+            .filter(|r| y >= r.y && y < r.y + r.h)
+            .filter_map(|r| {
+                let gap = if after { x - r.x - r.w } else { r.x - x };
+                (gap >= self.gap).then_some((gap, r))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))?
+            .1;
+        let aligned = neighbors.any(|r| {
+            r != end && ((r.y - end.y).abs() <= REACH || (r.y + r.h - end.y - end.h).abs() <= REACH)
+        });
+        if !aligned {
+            return None;
+        }
+
+        // Check the full height, including corners the center line missed.
+        let band = orient(Rect { x, w: 0., ..end });
+        let (lo, hi, _) = self.open_span(band, horizontal)?;
+        let adjacent = if after {
+            lo == end.x + end.w + self.gap
+        } else {
+            hi == end.x - self.gap
+        };
+        if !adjacent {
+            return None;
+        }
+
+        // Large changes wait for a deliberate hover.
+        if end.h > moving.h * 1.5 {
+            return None;
+        }
+        let ideal = moving.w * end.h / moving.h;
+        let available = hi - lo;
+        if available * ASPECT_TOLERANCE < ideal {
+            return None;
+        }
+        let width = fit_length(moving, end.h, available);
+        let target = orient(Rect {
+            x: if after { lo } else { hi - width },
+            w: width,
+            ..end
+        });
+        (target.w >= MIN_WIDTH && target.h >= MIN_HEIGHT).then_some(target)
+    }
+
     /// Match a row’s height or a column’s width while the pointer rests beside it.
     /// A partial fit can change the aspect ratio without consuming the whole gap.
     pub fn pocket_at(&self, source: Rect, pointer: [f32; 2]) -> Option<Rect> {

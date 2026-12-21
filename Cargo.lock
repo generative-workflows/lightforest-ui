@@ -2975,6 +2975,7 @@ dependencies = [
  "gpui",
  "image",
  "lightforest-ui",
+ "proptest",
 ]
 
 [[package]]

@@ -568,25 +568,25 @@ fn resize_matches_only_the_grabbed_sides() {
 }
 
 #[test]
-fn crossing_a_bounded_gap_keeps_the_dragged_size_until_accepted() {
+fn poor_aspect_match_keeps_the_dragged_size_until_accepted() {
     let surface = Surface {
         bounds: rect(0., 0., 1000., 600.),
         gap: 4.,
     };
     let mut layout = Layout::default();
     let id = RegionId(1);
-    layout.float(id, rect(600., 320., 200., 150.));
+    layout.float(id, rect(600., 320., 160., 150.));
     layout.float(RegionId(2), rect(244., 0., 200., 600.));
     layout.float(RegionId(3), rect(0., 184., 240., 200.));
     let mut edit = layout
-        .edit(surface, id, [700., 325.], Operation::Move)
+        .edit(surface, id, [680., 325.], Operation::Move)
         .unwrap();
     edit.update([130., 25.], EditOptions::default());
     assert_eq!(edit.fit_target(), Some(rect(0., 0., 240., 180.)));
     assert_eq!(edit.preview().destination, None);
     assert_eq!(
         edit.finish().floating_frame(id),
-        Some(rect(30., 20., 200., 150.))
+        Some(rect(50., 20., 160., 150.))
     );
 }
 
@@ -849,4 +849,54 @@ fn only_the_current_fit_target_can_be_accepted() {
     edit.accept_fit();
     assert_eq!(edit.preview().destination, Some(slot));
     assert_eq!(edit.finish().floating_frame(RegionId(1)), Some(slot));
+}
+
+#[test]
+fn centered_gap_fits_immediately_even_with_an_offset_grip() {
+    let surface = Surface {
+        bounds: rect(0., 0., 1000., 600.),
+        gap: 4.,
+    };
+    let mut layout = Layout::default();
+    layout.float(RegionId(1), rect(284., 0., 240., 600.));
+    layout.float(RegionId(2), rect(0., 214., 280., 200.));
+    let id = RegionId(3);
+    layout.float(id, rect(600., 280., 260., 200.));
+    let mut edit = layout
+        .edit(surface, id, [750., 285.], Operation::Move)
+        .unwrap();
+    let slot = rect(0., 0., 280., 210.);
+    let pointer = [160., 10.];
+    edit.update(pointer, EditOptions::default());
+    assert_eq!(edit.preview().destination, Some(slot));
+    edit.update(
+        pointer,
+        EditOptions {
+            disable_snapping: true,
+            ..Default::default()
+        },
+    );
+    assert_ne!(edit.preview().destination, Some(slot));
+    edit.update(pointer, EditOptions::default());
+    assert_eq!(edit.finish().floating_frame(id), Some(slot));
+}
+
+#[test]
+fn extending_an_aligned_pair_preserves_width_on_open_canvas() {
+    let surface = Surface {
+        bounds: rect(0., 0., 1000., 600.),
+        gap: 4.,
+    };
+    let mut layout = Layout::default();
+    layout.float(RegionId(1), rect(0., 40., 220., 180.));
+    layout.float(RegionId(2), rect(224., 40., 220., 180.));
+    let id = RegionId(3);
+    layout.float(id, rect(640., 320., 200., 160.));
+    let mut edit = layout
+        .edit(surface, id, [740., 325.], Operation::Move)
+        .unwrap();
+    edit.update([552., 50.], EditOptions::default());
+    let slot = rect(448., 40., 200., 180.);
+    assert_eq!(edit.preview().destination, Some(slot));
+    assert_eq!(edit.finish().floating_frame(id), Some(slot));
 }

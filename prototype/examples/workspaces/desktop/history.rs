@@ -11,6 +11,7 @@ pub struct Layout {
     scratch: bool,
     pinned: HashSet<Id>,
     views: HashMap<Id, (usize, Entity<View>)>,
+    names: HashMap<Id, String>,
     last: usize,
 }
 
@@ -34,6 +35,7 @@ impl Desktop {
             scratch: self.scratch,
             pinned: self.pinned.clone(),
             views: self.views.clone(),
+            names: self.names.clone(),
             last: self.last,
         }
     }
@@ -47,7 +49,11 @@ impl Desktop {
     }
 
     pub fn record(&mut self, before: Layout) {
-        if before.spaces == self.spaces && before.pinned == self.pinned {
+        if before.spaces == self.spaces
+            && before.pinned == self.pinned
+            && before.names == self.names
+            && before.views == self.views
+        {
             return;
         }
         self.history.future.clear();
@@ -75,6 +81,7 @@ impl Desktop {
         self.scratch = next.scratch;
         self.pinned = next.pinned;
         self.views = next.views;
+        self.names = next.names;
         self.last = next.last;
     }
 }

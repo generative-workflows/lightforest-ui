@@ -4,17 +4,96 @@ use anyhow::Result;
 use gpui::{Modifiers, MouseDownEvent, PlatformInput, point};
 use std::time::Duration;
 
+fn check_region_editor(scale: f32, undo: &'static str) -> Result<()> {
+    let mut h = Harness::new(1200., 720., scale, Desktop::new)?;
+    let focused = h
+        .window
+        .update(&mut h.cx, |d, _, _| d.space().focused())?
+        .unwrap();
+    h.press("alt-l")?;
+    assert!(
+        h.window
+            .update(&mut h.cx, |d, _, _| d.labels == LabelMode::Focused)?
+    );
+    h.press("alt-l")?;
+    assert!(
+        h.window
+            .update(&mut h.cx, |d, _, _| d.labels == LabelMode::Numbers)?
+    );
+    h.press("alt-l")?;
+    assert!(
+        h.window
+            .update(&mut h.cx, |d, _, _| d.labels == LabelMode::Hidden)?
+    );
+    h.press("f2")?;
+    assert!(h.window.update(&mut h.cx, |d, _, _| d.targeted(focused))?);
+    h.press("b->b")?;
+    h.press("enter")?;
+    assert_eq!(
+        h.window
+            .update(&mut h.cx, |d, _, _| d.names.get(&focused).cloned())?
+            .as_deref(),
+        Some("b")
+    );
+    h.press(if cfg!(target_os = "macos") {
+        "cmd-i"
+    } else {
+        "ctrl-i"
+    })?;
+    assert!(h.window.update(&mut h.cx, |d, _, _| d.targeted(focused))?);
+    h.press("x->x")?;
+    h.press("enter")?;
+    assert_eq!(
+        h.cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text())),
+        Some(format!(
+            "Lightforest · Workspace 1 · Region {focused} · b (Waveform)\n\nx"
+        ))
+    );
+    h.press(undo)?;
+    assert!(
+        h.window
+            .update(&mut h.cx, |d, _, _| !d.names.contains_key(&focused))?
+    );
+    h.press(if cfg!(target_os = "macos") {
+        "cmd-shift-i"
+    } else {
+        "ctrl-shift-i"
+    })?;
+    h.click(1080., 400.)?;
+    let picked = h
+        .window
+        .update(&mut h.cx, |d, _, _| d.space().focused())?
+        .unwrap();
+    assert_ne!(picked, focused);
+    assert!(h.window.update(&mut h.cx, |d, _, _| d.targeted(picked))?);
+    h.press("escape")?;
+    h.window.update(&mut h.cx, |d, _, cx| {
+        d.current().focus(focused);
+        cx.notify()
+    })?;
+    h.draw()?;
+    // Changing the target keeps the typed prompt and only changes its address.
+    h.press(if cfg!(target_os = "macos") {
+        "cmd-i"
+    } else {
+        "ctrl-i"
+    })?;
+    h.press("z->z")?;
+    h.click(281., 646.)?;
+    h.click(1080., 400.)?;
+    h.press("enter")?;
+    assert_eq!(
+        h.cx.update(|cx| cx.read_from_clipboard().and_then(|c| c.text())),
+        Some(format!(
+            "Lightforest · Workspace 1 · Region {picked} · Spectrum\n\nz"
+        ))
+    );
+
+    Ok(())
+}
+
 pub fn run() -> Result<()> {
     for scale in [1., 1.25, 2.] {
-        let mut h = Harness::new(1200., 720., scale, Desktop::new)?;
-        let state = |h: &mut Harness<Desktop>| {
-            h.cx.update(|cx| {
-                h.window.read_with(cx, |d, _| {
-                    (d.index(), d.space().clone(), d.area, d.views.len())
-                })
-            })
-            .unwrap()
-        };
         let undo = if cfg!(target_os = "macos") {
             "cmd-z"
         } else {
@@ -25,8 +104,30 @@ pub fn run() -> Result<()> {
         } else {
             "ctrl-shift-z"
         };
+        check_region_editor(scale, undo)?;
+        let mut h = Harness::new(1200., 720., scale, Desktop::new)?;
+        let state = |h: &mut Harness<Desktop>| {
+            h.cx.update(|cx| {
+                h.window.read_with(cx, |d, _| {
+                    (d.index(), d.space().clone(), d.area, d.views.len())
+                })
+            })
+            .unwrap()
+        };
         let initial = state(&mut h);
         assert_eq!(initial.1.ids().len(), 3);
+        let duplicate = if cfg!(target_os = "macos") {
+            "cmd-d"
+        } else {
+            "ctrl-d"
+        };
+        h.press(duplicate)?;
+        let tiled_copy = state(&mut h);
+        assert_eq!(tiled_copy.1.ids().len(), 4);
+        assert!(!tiled_copy.1.has_floats());
+        assert_ne!(tiled_copy.1.focused(), initial.1.focused());
+        h.press(undo)?;
+        assert_eq!(state(&mut h), initial);
         // Switching global tools keeps the canvas width stable. Closing restores it.
         h.click(27., 106.)?;
         assert_eq!(state(&mut h).2.w, initial.2.w - 256.);
@@ -50,10 +151,11 @@ pub fn run() -> Result<()> {
         }))?;
         assert_eq!(state(&mut h).0, 0);
         assert!(before != h.cx.capture_screenshot(h.window.into())?);
-        let resize = |h: &mut Harness<Desktop>, x: f32, y: f32| {
+        let resize_press = |h: &mut Harness<Desktop>, x: f32, y: f32, click_count| {
             h.event(PlatformInput::MouseDown(MouseDownEvent {
                 position: point(px(x), px(y)),
                 button: MouseButton::Left,
+                click_count,
                 modifiers: Modifiers {
                     alt: true,
                     shift: true,
@@ -62,6 +164,8 @@ pub fn run() -> Result<()> {
                 ..Default::default()
             }))
         };
+
+        let resize = |h: &mut Harness<Desktop>, x, y| resize_press(h, x, y, 1);
 
         // Start directly from the default Waveform tile. A click or a
         // cancelled resize must leave the split tree intact.
@@ -85,6 +189,47 @@ pub fn run() -> Result<()> {
         resize(&mut h, x, y)?;
         h.move_to(x - 410., y, true)?;
         h.up(x - 410., y)?;
+        let narrowed = state(&mut h).1;
+        h.press("alt-shift-f")?;
+        let filled = state(&mut h).1;
+        assert_eq!(filled.floating_frame(first), Some(wave));
+        assert_eq!(filled.layout(initial.2, 4.)[..2], original[1..]);
+
+        // Filled Waveform is floating against a tiled stack. The entire
+        // common border moves, even when grabbed next to just Spectrum.
+        let divider = 56. + wave.w + 2.;
+        h.down(divider, 400., 1)?;
+        h.move_to(divider - 40., 400., true)?;
+        let joined = state(&mut h).1;
+        assert_eq!(joined.floating_frame(first).unwrap().w, wave.w - 40.);
+        for (id, r) in &original[1..] {
+            let resized = joined
+                .layout(initial.2, 4.)
+                .into_iter()
+                .find(|(i, _)| i == id)
+                .unwrap()
+                .1;
+            assert!((resized.x - r.x + 40.).abs() < 0.001);
+            assert!((resized.w - r.w - 40.).abs() < 0.001);
+            assert_eq!((resized.y, resized.h), (r.y, r.h));
+        }
+        h.press("escape")?;
+        h.up(divider - 40., 400.)?;
+        assert_eq!(
+            state(&mut h).1.layout(initial.2, 4.),
+            filled.layout(initial.2, 4.)
+        );
+        h.click(180., 300.)?;
+        h.press(undo)?;
+        assert_eq!(state(&mut h).1, narrowed);
+        // Option-Shift-double-click fills the same region in one undo step.
+        for count in 1..=2 {
+            resize_press(&mut h, x - 410., y, count)?;
+            h.up(x - 410., y)?;
+        }
+        assert_eq!(state(&mut h).1, filled);
+        h.press(undo)?;
+        assert_eq!(state(&mut h).1, narrowed);
         h.down(grip.0, grip.1, 1)?;
         h.move_to(757., 29., true)?;
         h.up(757., 29.)?;
@@ -192,9 +337,7 @@ pub fn run() -> Result<()> {
         h.down(x, y, 2)?;
         h.up(x, y)?;
         assert!(
-            h.cx.update(|cx| h
-                .window
-                .read_with(cx, |d, _| d.palette == Some(Palette::Spawn(true))))
+            h.cx.update(|cx| h.window.read_with(cx, |d, _| d.picker.is_some()))
                 .unwrap()
         );
         h.press("escape")?;
@@ -261,15 +404,22 @@ pub fn run() -> Result<()> {
         h.press("alt-t")?;
         let tiled = state(&mut h).1;
         assert!(!tiled.floating(second));
-        down(&mut h, 320., 320.)?;
-        h.move_to(920., 320., true)?;
+        // The two tiles can be stacked or side by side. Target their actual centers.
+        let tiles = tiled.layout(area, 4.);
+        let center = |r: Rect| (56. + r.x + r.w * 0.5, 4. + r.y + r.h * 0.5);
+        let (x, y) = center(tiles[0].1);
+        let (to_x, to_y) = center(tiles[1].1);
+        down(&mut h, x, y)?;
+        h.move_to(to_x, to_y, true)?;
         h.press("escape")?;
-        h.up(920., 320.)?;
-        assert_eq!(state(&mut h).1.layout(area, 4.), tiled.layout(area, 4.));
-        down(&mut h, 320., 320.)?;
-        h.move_to(920., 320., true)?;
-        h.up(920., 320.)?;
-        assert_ne!(state(&mut h).1.layout(area, 4.), tiled.layout(area, 4.));
+        h.up(to_x, to_y)?;
+        assert_eq!(state(&mut h).1.layout(area, 4.), tiles);
+        down(&mut h, x, y)?;
+        h.move_to(to_x, to_y, true)?;
+        h.up(to_x, to_y)?;
+        let swapped = state(&mut h).1.layout(area, 4.);
+        assert_eq!(swapped[0], (tiles[1].0, tiles[0].1));
+        assert_eq!(swapped[1], (tiles[0].0, tiles[1].1));
         h.press("alt-1")?;
         assert_eq!(state(&mut h).1.focused(), Some(first));
         h.press("alt-shift-9")?;
@@ -353,6 +503,10 @@ pub fn run() -> Result<()> {
         assert_eq!(state(&mut h).0, 4);
         h.press("alt-t")?;
         h.press("alt-b")?;
+        // Exercise the horizontal resize handle regardless of the initial arrangement.
+        if state(&mut h).1.layout(area, 4.)[1].1.y > area.y {
+            h.press("alt-j")?;
+        }
         let before = state(&mut h).1.layout(area, 4.);
         h.down(626., 310., 1)?;
         h.move_to(681., 310., true)?;
@@ -383,13 +537,112 @@ pub fn run() -> Result<()> {
         h.press("alt-o")?;
         h.press("7")?;
         assert_eq!(state(&mut h).0, 6);
+        let focused_kind = |h: &mut Harness<Desktop>| {
+            h.cx.update(|cx| {
+                h.window
+                    .read_with(cx, |d, _| NAMES[d.views[&d.space().focused().unwrap()].0])
+            })
+            .unwrap()
+        };
         h.click(28., 71.)?;
         h.press("enter")?;
-        let launch = state(&mut h).1;
-        assert!(launch.floating(launch.focused().unwrap()));
+        assert_eq!(focused_kind(&mut h), "Empty Region");
+        let blank = state(&mut h);
+        h.down(620., 340., 2)?;
+        h.up(620., 340.)?;
+        for key in ["w->w", "a->a", "v->v", "enter"] {
+            h.press(key)?;
+        }
+        assert_eq!(focused_kind(&mut h), "Waveform");
+        assert_eq!(state(&mut h), blank);
+        h.press(undo)?;
+        assert_eq!(focused_kind(&mut h), "Empty Region");
+        h.press(redo)?;
+        let original_view = state(&mut h);
+        let launch = original_view.1.clone();
+        let source = launch.focused().unwrap();
+        let rect = launch.floating_frame(source).unwrap();
+        let grip_x = 56. + rect.x + rect.w / 2.;
+        let grip_y = 4. + rect.y + 5.;
+
+        h.press(duplicate)?;
+        let copy = state(&mut h);
+        let cloned = copy.1.focused().unwrap();
+        assert_ne!(source, cloned);
+        assert_eq!(focused_kind(&mut h), "Waveform");
+        assert_eq!(copy.1.floating_frame(source), Some(rect));
+        let placed = copy.1.floating_frame(cloned).unwrap();
+        assert!(!rect.intersects(placed));
+        assert_eq!((placed.w, placed.h), (rect.w, rect.h));
+        h.press(undo)?;
+        assert_eq!(state(&mut h), original_view);
+
+        // Option-dragging the grip preserves the source. A click or Escape
+        // discards the pending copy, and committing creates one history entry.
+        down(&mut h, grip_x, grip_y)?;
+        h.up(grip_x, grip_y)?;
+        assert_eq!(state(&mut h), original_view);
+        down(&mut h, grip_x, grip_y)?;
+        h.move_to(243., 80., true)?;
+        h.press("escape")?;
+        h.up(243., 80.)?;
+        assert_eq!(state(&mut h), original_view);
+        down(&mut h, grip_x, grip_y)?;
+        h.move_to(243., 80., true)?;
+        h.up(243., 80.)?;
+        let copied = state(&mut h);
+        assert_eq!(copied.3, original_view.3 + 1);
+        assert_eq!(copied.1.floating_frame(source), Some(rect));
+        assert_ne!(copied.1.focused(), Some(source));
+        assert_eq!(focused_kind(&mut h), "Waveform");
+        h.press(undo)?;
+        assert_eq!(state(&mut h), original_view);
+        h.press(redo)?;
+        assert_eq!(state(&mut h), copied);
+        h.press(undo)?;
+
+        // The bare canvas defaults to Empty Region even after using Waveform.
         h.down(110., 92., 2)?;
         h.up(110., 92.)?;
         h.press("enter")?;
+        assert_eq!(focused_kind(&mut h), "Empty Region");
+        h.press(undo)?;
+        assert_eq!(state(&mut h), original_view);
+        assert!(launch.floating(launch.focused().unwrap()));
+        // The click determines placement, even when the popup has to shift inward.
+        h.down(1180., 698., 2)?;
+        h.up(1180., 698.)?;
+        h.click(1110., 554.)?;
+        let last_kind = |h: &mut Harness<Desktop>| {
+            h.cx.update(|cx| h.window.read_with(cx, |d, _| NAMES[d.last]))
+                .unwrap()
+        };
+        assert_eq!(last_kind(&mut h), "Sound settings");
+        let corner = state(&mut h).1;
+        assert_eq!(corner.ids().len(), 2);
+        let r = corner.floating_frame(corner.focused().unwrap()).unwrap();
+        assert!((r.x + r.w - area.w).abs() < 0.01);
+        assert!((r.y + r.h - area.h).abs() < 0.01);
+        h.press(undo)?;
+        assert_eq!(state(&mut h).1, launch);
+
+        h.down(110., 92., 2)?;
+        h.up(110., 92.)?;
+        h.press("z->z")?;
+        h.press("enter")?;
+        assert_eq!(state(&mut h).1, launch);
+        h.click(350., 100.)?;
+        assert!(
+            h.cx.update(|cx| h.window.read_with(cx, |d, _| d.picker.is_none()))
+                .unwrap()
+        );
+
+        h.down(110., 92., 2)?;
+        h.up(110., 92.)?;
+        for key in ["s->s", "p->p", "e->e", "c->c", "enter"] {
+            h.press(key)?;
+        }
+        assert_eq!(last_kind(&mut h), "Spectrum");
         let added = state(&mut h).1;
         let pair = added.layout(area, 4.);
         assert_eq!(pair.len(), 2);
@@ -497,7 +750,7 @@ fn placement(
     let right = rect(340., 0., 358., 252.);
     let below = rect(0., 256., 336., 340.);
     let lower = h.window.update(&mut h.cx, |s, _, cx| {
-        let lower = s.create(2, cx);
+        let lower = s.create(parts::SPECTRUM, cx);
         s.transition = None;
         s.current().float(blocker, right);
         s.current().float(lower, below);
@@ -523,6 +776,17 @@ fn placement(
         .unwrap()
     };
 
+    // Changing the window settings during a drag takes effect on the next press.
+    h.window
+        .update(&mut h.cx, |s, _, _| s.snap.alignment_reach = 8.)?;
+    h.down(826., 359., 1)?;
+    h.window
+        .update(&mut h.cx, |s, _, _| s.snap = SnapSettings::default())?;
+    h.move_to(553., 359., true)?;
+    assert_eq!(preview(h).2[0].unwrap().x, 340.);
+    h.press("escape")?;
+    h.up(553., 359.)?;
+
     // The top grip and exposed left edge should align to the same vertical.
     h.down(826., 359., 1)?;
     h.move_to(548., 359., true)?;
@@ -531,7 +795,7 @@ fn placement(
     assert_eq!(moving.unwrap().x, 340.);
     assert_eq!(guides[0].unwrap().x, 340.);
     h.move_to(553., 359., true)?;
-    assert!((preview(h).0.unwrap().x - 347.).abs() < 0.001);
+    assert!((preview(h).0.unwrap().x - 346.).abs() < 0.001);
     h.press("escape")?;
     h.up(553., 359.)?;
     h.down(676., 448., 1)?;
@@ -539,6 +803,20 @@ fn placement(
     assert_eq!(frame(h), rect(340., 350., 580., 225.));
     assert_eq!(preview(h).2[0].unwrap().x, 340.);
     h.up(398., 448.)?;
+    h.press(undo)?;
+    assert_eq!(frame(h), start);
+
+    // Pass through the same center at high speed. Release before the timer
+    // matures must not accept a fit that was never displayed.
+    h.down(826., 359., 1)?;
+    h.move_to(460., 27., true)?;
+    h.cx.advance_clock(Duration::from_millis(16));
+    h.move_to(238., 27., true)?;
+    assert_ne!(preview(h).1, Some(slot));
+    h.up(238., 27.)?;
+    assert_ne!(frame(h), slot);
+    h.cx.advance_clock(Duration::from_millis(150));
+    assert_ne!(frame(h), slot);
     h.press(undo)?;
     assert_eq!(frame(h), start);
 
@@ -584,8 +862,7 @@ fn placement(
     h.press(redo)?;
     assert_eq!(frame(h), precise);
 
-    // An aligned pair with a wide open end should suggest one more panel,
-    // without expanding it to the workspace boundary.
+    // Start with an aligned pair inset from the top edge.
     h.window.update(&mut h.cx, |s, _, cx| {
         s.transition = None;
         s.current().float(blocker, rect(0., 40., 220., 180.));
@@ -594,13 +871,88 @@ fn placement(
         cx.notify();
     })?;
     h.draw()?;
-    let continuation = rect(448., 40., start.w, 180.);
+    // A plain gutter drag between two floating regions is a single edit.
+    h.down(278., 140., 1)?;
+    h.move_to(319., 142., true)?;
+    h.up(319., 142.)?;
+    let pair = |h: &mut Harness<Desktop>| {
+        h.cx.update(|cx| {
+            h.window.read_with(cx, |d, _| {
+                [blocker, lower].map(|key| d.space().floating_frame(key).unwrap())
+            })
+        })
+        .unwrap()
+    };
+    assert_eq!(
+        pair(h),
+        [rect(0., 40., 261., 180.), rect(265., 40., 179., 180.)]
+    );
+    h.press(undo)?;
+    assert_eq!(
+        pair(h),
+        [rect(0., 40., 220., 180.), rect(224., 40., 220., 180.)]
+    );
+    // Neither passing the center nor pausing extends an interior row.
+    h.down(826., 359., 1)?;
+    h.move_to(660., 55., true)?;
+    assert_eq!(preview(h).1, None);
+    h.cx.advance_clock(Duration::from_millis(200));
+    h.draw()?;
+    assert_eq!(preview(h).1, None);
+    h.press("escape")?;
+    h.up(660., 55.)?;
+
+    // Along the top edge the same pair offers a proportional continuation.
+    h.window.update(&mut h.cx, |s, _, cx| {
+        s.transition = None;
+        s.current().float(blocker, rect(0., 0., 220., 180.));
+        s.current().float(lower, rect(224., 0., 220., 180.));
+        s.current().focus(id);
+        cx.notify();
+    })?;
+    h.draw()?;
+    let continuation = rect(448., 0., 240., 180.);
     h.down(826., 359., 1)?;
     h.move_to(624., 27., true)?;
     assert_eq!(preview(h).1, Some(continuation));
     assert_eq!(frame(h), start);
     h.up(624., 27.)?;
     assert_eq!(frame(h), continuation);
+    h.press(undo)?;
+    assert_eq!(frame(h), start);
+
+    // The same gap offers either height, even when the dragged frame's
+    // center is close enough to snap to the shorter panel immediately.
+    h.window.update(&mut h.cx, |s, _, cx| {
+        s.transition = None;
+        let width = s.bounds().w;
+        s.current().float(blocker, rect(0., 0., 300., 180.));
+        s.current().float(lower, rect(578., 0., width - 578., 300.));
+        s.current().focus(id);
+        cx.notify();
+    })?;
+    h.draw()?;
+    h.down(826., 359., 1)?;
+    // The shorter fit stretches from 240 to 270 px to close the row.
+    let short = rect(304., 0., 270., 180.);
+    let tall = rect(304., 0., 270., 300.);
+    h.move_to(455., 14., true)?;
+    h.cx.advance_clock(Duration::from_millis(200));
+    h.draw()?;
+    assert_eq!(preview(h).1, Some(short));
+    for (x, expected) in [
+        (520., tall),
+        (494., tall),
+        (445., short),
+        (535., tall),
+        (455., short),
+    ] {
+        h.move_to(x, 14., true)?;
+        h.draw()?;
+        assert_eq!(preview(h).1, Some(expected));
+    }
+    h.up(455., 14.)?;
+    assert_eq!(frame(h), short);
     h.press(undo)?;
     assert_eq!(frame(h), start);
 
@@ -616,20 +968,65 @@ fn placement(
     })?;
     h.draw()?;
     h.down(826., 359., 1)?;
+    // Moving continuously over a single candidate must not count as a pause.
+    for x in [572., 552., 532., 512.] {
+        h.move_to(x, 38., true)?;
+        h.cx.advance_clock(Duration::from_millis(50));
+        h.draw()?;
+        assert_eq!(preview(h).1, None);
+    }
     h.move_to(522., 38., true)?;
     assert_eq!(preview(h).1, None);
     h.cx.advance_clock(Duration::from_millis(200));
     h.draw()?;
-    assert_eq!(preview(h).1, Some(rect(264., 0., start.w, 180.)));
+    assert_eq!(preview(h).1, Some(rect(264., 0., 240., 180.)));
     h.move_to(193., 261., true)?;
     h.cx.advance_clock(Duration::from_millis(200));
     h.draw()?;
-    let column = rect(0., 184., 260., start.h);
+    let column = rect(0., 184., 260., 195.);
     assert_eq!(preview(h).1, Some(column));
     assert_eq!(frame(h), start);
     h.up(193., 261.)?;
     assert_eq!(frame(h), column);
     h.press(undo)?;
     assert_eq!(frame(h), start);
+
+    // The same corner can offer an immediate fit with a zero hover delay.
+    h.window.update(&mut h.cx, |s, _, _| {
+        s.transition = None;
+        s.snap.hover_delay = Duration::ZERO;
+    })?;
+    h.draw()?;
+    h.down(826., 359., 1)?;
+    h.move_to(522., 38., true)?;
+    assert_eq!(preview(h).1, Some(rect(264., 0., 240., 180.)));
+    h.press("escape")?;
+    h.up(522., 38.)?;
+
+    // A one-pixel reversal between the two corner proposals must neither
+    // restart the timer nor change the destination on release.
+    h.window.update(&mut h.cx, |s, _, cx| {
+        s.snap = SnapSettings::default();
+        s.current().float(blocker, rect(0., 0., 240., 160.));
+        s.current().float(id, rect(620., 350., 200., 150.));
+        cx.notify();
+    })?;
+    h.draw()?;
+    h.down(776., 359., 1)?;
+    // Derive the stage origin from the press. At fractional display
+    // scales the rail can round by enough to start on the other side.
+    let [sx, sy] = h
+        .window
+        .update(&mut h.cx, |s, _, _| s.drag.as_ref().unwrap().start)?;
+    let (x, y) = (776. - sx + 262., 359. - sy + 185.);
+    h.move_to(x, y, true)?;
+    h.cx.advance_clock(Duration::from_millis(80));
+    h.move_to(x + 1., y, true)?;
+    h.cx.advance_clock(Duration::from_millis(50));
+    h.draw()?;
+    let below = rect(0., 164., 240., 180.);
+    assert_eq!(preview(h).1, Some(below));
+    h.up(x + 1., y)?;
+    assert_eq!(frame(h), below);
     Ok(())
 }

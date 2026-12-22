@@ -3,22 +3,25 @@ mod aim;
 use super::*;
 use Direction::*;
 use aim::Aim;
-use lightforest_ui::region::space::SnapTargets;
+use lightforest_ui::region::space::{SharedDivider, SnapTargets};
 
 pub struct Drag {
     pub button: MouseButton,
     pub id: Id,
+    pub copy: Option<(usize, Entity<View>)>,
     pub preview: Option<Rect>,
     pub hint: Option<Rect>,
+    pub blocked: Option<Rect>,
     pub aim: Option<Aim>,
     pub start: [f32; 2],
     pub pointer: [f32; 2],
+    pub last_motion: Option<Instant>,
     pub frame: Rect,
     pub original: Space,
     pub guides: [Option<Rect>; 2],
     pub targets: SnapTargets,
     pub edges: [Option<Direction>; 2],
-    pub detach: bool,
+    pub divider: Option<SharedDivider>,
 }
 
 fn edges(r: Rect, [x, y]: [f32; 2], corner: bool) -> [Option<Direction>; 2] {
@@ -35,20 +38,6 @@ fn edges(r: Rect, [x, y]: [f32; 2], corner: bool) -> [Option<Direction>; 2] {
     ]
 }
 
-// A long edge can face both a tile and empty canvas. Sample the far
-// side of the gutter at the pointer, just inside the adjacent tile.
-fn across_edge(r: Rect, dir: Direction, [x, y]: [f32; 2], gap: f32) -> [f32; 2] {
-    let step = gap + 0.5;
-    let x = x.clamp(r.x, r.x + (r.w - 0.5).max(0.));
-    let y = y.clamp(r.y, r.y + (r.h - 0.5).max(0.));
-    match dir {
-        Left => [r.x - step, y],
-        Right => [r.x + r.w + step, y],
-        Up => [x, r.y - step],
-        Down => [x, r.y + r.h + step],
-    }
-}
-
 impl Desktop {
     pub fn cancel(&mut self) {
         if let Some(drag) = self.drag.take() {
@@ -63,7 +52,11 @@ impl Desktop {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.palette.is_some() || self.drag.is_some() {
+        if self.editor.is_some()
+            || self.picker.is_some()
+            || self.palette.is_some()
+            || self.drag.is_some()
+        {
             return;
         }
         let modified = shortcuts::modified(&e.modifiers) && !e.modifiers.control;
@@ -90,8 +83,7 @@ impl Desktop {
         self.focus.focus(w, cx);
         let Some((id, frame)) = hit else {
             if right || (e.button == MouseButton::Left && e.click_count == 2) {
-                self.run(Command::SpawnFloat, cx);
-                self.spawn_at = Some(p);
+                self.open_picker(p, None, w, cx);
                 cx.stop_propagation();
             }
             return;
@@ -112,8 +104,18 @@ impl Desktop {
         if e.button != MouseButton::Left {
             return;
         }
+        if !modified && !grip && e.click_count == 2 && self.views[&id].0 == parts::EMPTY {
+            self.open_picker(p, Some(id), w, cx);
+            cx.stop_propagation();
+            return;
+        }
         // Latch the mode at press. Adding Shift during a move still tears off a tile.
         let resize = modified && e.modifiers.shift;
+        if resize && e.click_count == 2 {
+            self.run(Command::FillAvailable, cx);
+            cx.stop_propagation();
+            return;
+        }
         let edges = if resize {
             edges(frame, p, true)
         } else if modified || grip {
@@ -132,28 +134,35 @@ impl Desktop {
         if self.space().maximized() {
             return;
         }
-        // Only a shared gutter should change the split. An exposed edge
-        // behaves like a free resize, including at the workspace perimeter.
-        let detach = !self.space().floating(id)
-            && edges != [None, None]
-            && (resize
-                || !edges.iter().flatten().any(|&dir| {
-                    let point = across_edge(frame, dir, p, self.gap);
-                    frames
-                        .iter()
-                        .any(|(other, r)| r.contains(point) && !self.space().floating(*other))
-                }));
+        let divider = if resize {
+            None
+        } else {
+            edges
+                .iter()
+                .flatten()
+                .find_map(|&dir| self.space().shared_divider(id, dir, p, self.bounds()))
+        };
+        // A copied view stays outside the workspace until drop. A click
+        // or Escape simply drops the temporary handle and creates no edit.
+        let copy = (modified && grip && !resize).then(|| {
+            let kind = self.views[&id].0;
+            (kind, self.parts.spawn(kind, cx))
+        });
+        let id = if copy.is_some() { self.next_id } else { id };
         self.drag = Some(Drag {
+            copy,
             button: e.button,
             id,
             frame,
             start: p,
             pointer: p,
+            last_motion: None,
             original: self.space().clone(),
             edges,
-            detach,
+            divider,
             preview: None,
             hint: None,
+            blocked: None,
             aim: None,
             guides: [None; 2],
             targets: SnapTargets::new(
@@ -161,7 +170,8 @@ impl Desktop {
                 frames
                     .into_iter()
                     .filter_map(|(key, r)| (key != id).then_some(r)),
-            ),
+            )
+            .with_settings(self.snap),
         });
         cx.stop_propagation();
         cx.notify()
@@ -178,29 +188,29 @@ impl Desktop {
             return;
         };
         let area = self.bounds();
+        let step = (p[0] - g.pointer[0]).hypot(p[1] - g.pointer[1]);
         g.pointer = p;
         let delta = [p[0] - g.start[0], p[1] - g.start[1]];
         let id = g.id;
         let free = modifiers.shift;
         let assist = !modifiers.control;
         g.guides = [None; 2];
-        if g.edges != [None, None] {
+        if let Some(divider) = &g.divider {
+            let space = self.current();
+            space.clone_from(&g.original);
+            space.resize_divider(divider, delta);
+        } else if g.edges != [None, None] {
             let space = self.current();
             // Start from the visible tile, even when it has an old floating frame.
             // A modified click alone must leave the split intact.
-            if g.detach && !space.floating(id) && delta[0].hypot(delta[1]) <= 3. {
+            if !space.floating(id) && delta[0].hypot(delta[1]) <= 3. {
                 if !finish {
                     self.drag = Some(g);
                 }
                 return;
             }
-            let floating = g.detach || g.original.floating(id);
-            if floating {
-                space.lift(id, g.frame);
-            } else {
-                space.clone_from(&g.original);
-            }
-            let delta = if floating && assist && delta != [0.; 2] {
+            space.lift(id, g.frame);
+            let delta = if assist && delta != [0.; 2] {
                 let (adjusted, guides) = g.targets.align(g.frame, delta, g.edges);
                 g.guides = guides;
                 adjusted
@@ -223,7 +233,7 @@ impl Desktop {
             }
         } else if delta[0].hypot(delta[1]) > 3. || g.preview.is_some() {
             let r = g.frame;
-            let floating = g.original.floating(id);
+            let floating = g.copy.is_some() || g.original.floating(id);
             // Only a visible tile can receive an edge drop.
             let target = g
                 .original
@@ -244,14 +254,18 @@ impl Desktop {
             moved.x = p[0] - (g.start[0] - r.x) * moved.w / r.w.max(1.);
             moved.y = p[1] - (g.start[1] - r.y) * moved.h / r.h.max(1.);
             let mut next = g.original.clone();
-            if detach {
+            if g.copy.is_some() {
+                next.float(id, moved);
+            } else if detach {
                 next.lift(id, r);
             }
             if let Some((other, frame)) = target
                 && !free
                 && !self.pinned.contains(&id)
             {
-                if let Some(dir) = drop_edge(frame, p, floating) {
+                if g.copy.is_some() {
+                    next.dock(id, Some(other), drop_edge(frame, p, false), area);
+                } else if let Some(dir) = drop_edge(frame, p, floating) {
                     next.dock(id, Some(other), Some(dir), area);
                 } else if !floating {
                     next.swap(id, other);
@@ -259,14 +273,16 @@ impl Desktop {
             }
             if !assist || !next.floating(id) {
                 g.aim = None;
+                g.last_motion = None;
             }
             g.hint = if next.floating(id) {
                 let slot = if assist {
-                    g.suggestion(moved, cx)
+                    g.suggestion(moved, step, cx)
                 } else {
                     None
                 };
                 if let Some(slot) = slot {
+                    g.blocked = None;
                     next.settle(area);
                     next.float(id, slot);
                     Some(slot)
@@ -274,6 +290,7 @@ impl Desktop {
                     g.place_float(&mut next, &mut moved, area, assist)
                 }
             } else {
+                g.blocked = None;
                 next.layout(area, self.gap)
                     .into_iter()
                     .find(|(key, _)| *key == id)
@@ -291,6 +308,16 @@ impl Desktop {
                     if *i == id {
                         *r = moved
                     }
+                }
+                if let Some((kind, copy)) = g.copy.take() {
+                    let before = self.snapshot();
+                    self.register(id, (kind, copy));
+                    self.last = kind;
+                    *self.current() = next;
+                    self.record(before);
+                    prev.push((id, moved));
+                    self.transition = Some(Transition::new(prev, 0));
+                    return;
                 }
                 *self.current() = next;
                 self.transition = Some(Transition::new(prev, 0));
@@ -320,8 +347,15 @@ impl Drag {
             moved.y += offset[1];
             self.guides = guides;
         }
-        next.move_float(self.id, [moved.x, moved.y], area);
+        let margin = self.targets.settings().switch_margin;
+        next.move_float_near(
+            self.id,
+            [moved.x, moved.y],
+            area,
+            self.blocked.map(|slot| (slot, margin)),
+        );
         let landing = next.floating_frame(self.id).filter(|r| *r != *moved);
+        self.blocked = landing;
         if landing.is_some() {
             self.guides = [None; 2];
         }

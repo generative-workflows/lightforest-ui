@@ -4,7 +4,10 @@ use std::rc::Rc;
 use gpui::{MouseButton, relative, rgba};
 use lightforest_ui::{prelude::*, theme::glyph};
 
-use super::{parts::NAMES, shortcuts::Command};
+use super::{
+    parts::NAMES,
+    shortcuts::{Command, EditorMode},
+};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Palette {
@@ -25,7 +28,28 @@ type Space = Vec<(&'static str, [f32; 4])>;
 
 pub const ACTIONS: &[(Command, &str, &str)] = &[
     (Command::Spawn, "New region", "R"),
+    (
+        Command::Edit(EditorMode::Prompt),
+        "Prompt region",
+        if cfg!(target_os = "macos") {
+            "⌘I"
+        } else {
+            "Ctrl I"
+        },
+    ),
+    (Command::Edit(EditorMode::Rename), "Rename region", "F2"),
+    (Command::Labels, "Cycle region labels", "L"),
+    (
+        Command::Duplicate,
+        "Duplicate region",
+        if cfg!(target_os = "macos") {
+            "⌘D"
+        } else {
+            "Ctrl D"
+        },
+    ),
     (Command::Float, "Toggle floating", "V"),
+    (Command::FillAvailable, "Fill Available Space", "Shift F"),
     (Command::Fullscreen, "Toggle fullscreen", "F"),
     (Command::Split, "Rotate split", "J"),
     (Command::SwapSplit, "Swap split sides", "Shift J"),
@@ -127,7 +151,7 @@ fn launcher(ui: Theme, selected: usize, floating: bool, choose: &Choose) -> Div 
         .children(NAMES.iter().enumerate().map(|(index, &name)| {
             let choose = choose.clone();
             ui.menu_action(index, true)
-                .when(index == selected, |row| ui.selected_row(row))
+                .when(index == selected, |row| row.bg(rgb(ui.hover)))
                 .child(label(name).flex_1())
                 .when(index == selected, |row| row.child(ui.caption("Enter")))
                 .on_click(move |_, _, cx| choose(Choice::Spawn(index, floating), cx))
@@ -144,7 +168,13 @@ fn actions(ui: Theme, selected: usize, choose: &Choose) -> Div {
                 ui.menu_action(name, true)
                     .when(index == selected, |row| ui.selected_row(row))
                     .child(label(name).flex_1())
-                    .child(ui.caption(format!("Mod {key}")))
+                    .child(ui.caption(
+                        if matches!(command, Command::Edit(_) | Command::Duplicate) {
+                            key.to_owned()
+                        } else {
+                            format!("Mod {key}")
+                        },
+                    ))
                     .on_click(move |_, _, cx| choose(Choice::Command(command), cx))
             }),
     )
@@ -163,6 +193,14 @@ fn help(ui: Theme) -> Div {
             .child(ui.caption(key))
     };
     let extra = [
+        (
+            "Pick prompt target",
+            if cfg!(target_os = "macos") {
+                "⇧⌘I"
+            } else {
+                "Ctrl Shift I"
+            },
+        ),
         ("Repeat last region", "Q or Return"),
         ("New floating region", "Shift V"),
         ("Focus neighbor", "Arrows"),
@@ -177,7 +215,9 @@ fn help(ui: Theme) -> Div {
         ("Show scratchpad", "S"),
         ("Move · center swaps, edge splits", "Drag"),
         ("Float on empty canvas", "Drag"),
+        ("Duplicate from grip", "Drag grip"),
         ("Float and resize", "Shift Drag"),
+        ("Fill available space", "Shift Double-click"),
     ];
     column()
         .p(px(ui.gap * 3.))
@@ -185,7 +225,7 @@ fn help(ui: Theme) -> Div {
         .child(
             row()
                 .child(ui.caption(modifier).text_color(rgb(ui.accent)))
-                .child(ui.caption("   ·   Hold Mod for every shortcut below")),
+                .child(ui.caption(if cfg!(target_os = "macos") { "   ·   Use ⌘I, ⇧⌘I, ⌘D and F2 directly" } else { "   ·   Use Ctrl I, Ctrl Shift I, Ctrl D and F2 directly" })),
         )
         .child(
             row()

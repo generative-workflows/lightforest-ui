@@ -19,7 +19,9 @@ impl Desktop {
                 .drag
                 .as_ref()
                 .is_some_and(|g| g.id == id && g.preview.is_some());
-        let border = if focused {
+        let border = if self.targeted(id) {
+            ui.accent
+        } else if focused {
             ui.muted
         } else if floating {
             ui.border
@@ -43,6 +45,12 @@ impl Desktop {
                     border
                 },
             )));
+        let view = self
+            .drag
+            .as_ref()
+            .filter(|g| g.id == id)
+            .and_then(|g| g.copy.as_ref())
+            .unwrap_or_else(|| &self.views[&id]);
         let body = placed(r)
             .occlude()
             .rounded(ui.region_corner())
@@ -51,7 +59,7 @@ impl Desktop {
             .border_1()
             .border_color(rgb(border))
             .when(floating, |d| d.shadow_lg())
-            .child(self.views[&id].1.clone())
+            .child(view.1.clone())
             .child(
                 RoundedFrameCover::uniform(ui.region_corner())
                     .frame_border(px(1.))
@@ -84,6 +92,11 @@ impl Desktop {
                 );
             }
         }
+        let body = if let Some(tag) = self.region_tag(ui, id, r, focused) {
+            body.child(tag)
+        } else {
+            body
+        };
         frame.child(body)
     }
 
@@ -164,7 +177,11 @@ impl Desktop {
                 stage = stage.child(placed(*line).bg(rgb(ui.accent)).opacity(0.48));
             }
         }
-        if let Some(palette) = self.palette {
+        if let Some(editor) = &self.editor {
+            stage = stage.child(self.edit_overlay(editor, ui, cx));
+        } else if let Some(picker) = &self.picker {
+            stage = stage.child(picker.render(ui, self.bounds(), cx));
+        } else if let Some(palette) = self.palette {
             let a = self.area;
             let spaces = std::array::from_fn(|i| {
                 self.spaces[i]

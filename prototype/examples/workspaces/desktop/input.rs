@@ -10,6 +10,14 @@ pub use drag::Drag;
 impl Desktop {
     pub fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let key = e.keystroke.key.as_str();
+        if self.editor.is_some() {
+            self.editor_key(key, w, cx);
+            return;
+        }
+        if self.picker.is_some() {
+            self.picker_key(key, w, cx);
+            return;
+        }
         if !self.focus.is_focused(w) && self.palette.is_none() && self.drag.is_none() {
             return;
         }
@@ -76,7 +84,11 @@ impl Desktop {
     }
 
     fn send_on_scroll(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
-        if self.palette.is_some() || self.drag.is_some() {
+        if self.editor.is_some()
+            || self.picker.is_some()
+            || self.palette.is_some()
+            || self.drag.is_some()
+        {
             return;
         }
         let delta = e.delta.pixel_delta(px(32.));

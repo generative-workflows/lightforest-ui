@@ -1,8 +1,15 @@
-# Moving regions in Lightforest Workspaces
+# Moving regions in Lightforest Prototype
 
 Hold **Option** on macOS or **Alt** elsewhere for the shortcuts below. Linux and Windows also accept **Super** if the desktop passes it through. Commands act on regions inside the app. The left rail stays available on all nine workspaces.
 
 Open the picker with **Option + R**, choose a region and press **Option + Q** to add another of the same kind. **Option + V** lifts the focused region out of its tile. Drag it with **Option + left button**, then press **Option + T** to tile everything again.
+
+## Region labels and prompts
+
+- **Option + L** cycles between the focused region, small numbers on every region and no labels (the default). Region numbers are unique within the window. Moving or restoring a region keeps its number. A duplicate gets a new number.
+- Right-click a region and choose **Rename region** or press **F2**. Enter saves, Escape cancels and an empty name restores the content title. Renaming reveals the focused label if labels were hidden. Layout undo also restores names.
+- Use **⌘I** to prompt the focused region, or right-click and choose **Prompt region**. **⇧⌘I** reveals all targets temporarily. Click any region to target it. On other platforms use Ctrl instead of ⌘ and Alt instead of Option.
+- Click the target above a draft to change it without retyping. **Enter** or **Copy prompt** copies the workspace, region number, title, content type and instruction as plain text. Paste this into your chat. The prototype has no model connection and sends nothing. A region number identifies a view within this window and does not give another app access to its contents.
 
 ## Undo and redo
 
@@ -10,8 +17,14 @@ Use **Undo layout** above the overview button in the rail, or press **Command + 
 
 ## Pointer
 
-- Click a region to focus it. Right-click for actions. Double-click empty canvas to add a region. In floating space the picker defaults to a floating region near the click.
-- Drag the short grip at the top center or use the modifier anywhere in a region. Double-click the grip to maximize or restore. Drag a shared divider to resize the tiles together. Drag an exposed edge to resize just that region.
+- Click a region to focus it. Right-click for actions.
+- Double-click or right-click empty canvas to open the [region minimenu](canvas-picker.png). Press **Enter** to place an **Empty Region**, or type to filter and press Enter to place the first match. Click a result or use ↑ and ↓ to choose another. Double-click inside an Empty Region to fill it in place. Escape or a click outside dismisses it. A new floating region uses the original click position, even when the menu shifts to fit.
+- Use **+** in the rail or **Option + R** for the full picker with Tiled and Floating options.
+- Drag the short grip at the top center to move a region, or hold Option (Alt elsewhere) and drag its body. Double-click the grip to maximize or restore.
+- Hold **Option** (Alt elsewhere) and drag the **grip** to place a copy on the canvas or on another workspace number. Escape cancels the copy.
+- Press **Command + D** on macOS or **Control + D** elsewhere to duplicate the focused region, or right-click and choose **Duplicate region**. Each copy has its own placement and shows the same demo data. Undo removes the copy in one step.
+- Drag the gutter between two regions to expand one and shrink the other. This works across floating and tiled regions. If one long edge touches a stack, the stack follows that edge. Separate rows stay independent.
+- Drag an edge facing empty canvas to resize just that region. To pull a region away from a shared edge, hold Option + Shift (Alt + Shift outside macOS) and drag inward inside it.
 - Drag a tile onto empty canvas to float it at its current size. Drop a tile over a tiled neighbor’s center to exchange positions. Drop near an edge to split on that side. A floating region stays free until you drop close to a tile edge. Hold Shift after starting a move to force floating over a tile. Escape cancels the drag.
 - Drop a region on a number to move it there. Shift-click a number to send the focused region and follow it. A dot marks an occupied workspace.
 - Hold Control together with Option or Alt to pan the image or 3D plot inside its frame.
@@ -20,7 +33,8 @@ Use **Undo layout** above the overview button in the rail, or press **Command + 
 
 | While holding the modifier | Result |
 | --- | --- |
-| Left drag | Move a region |
+| Left drag on body | Move a region |
+| Left drag on top grip | Duplicate a region |
 | Shift + left drag | Detach a tile and resize from the nearest corner, or resize an existing float. Hold both keys before pressing the mouse button. |
 | Shift + wheel | Move the focused region to a neighboring workspace and follow it |
 
@@ -42,6 +56,7 @@ Use **Undo layout** above the overview button in the rail, or press **Command + 
 | P | Toggle pseudotiling, keeping a smaller region inside a tile |
 | Shift + P | Pin a floating region across workspaces |
 | Control + C | Center a floating region |
+| Shift + F | Fill Available Space around the focused region |
 | F or D | Fill the workspace with one region or restore the layout |
 | Backtick / Shift + backtick | Cycle forward / backward through regions |
 | 1–9 | Switch workspace |
@@ -56,19 +71,23 @@ Use **Undo layout** above the overview button in the rail, or press **Command + 
 
 In workspace 1, hold Option and Shift, press in the lower-right quarter of Waveform and drag up and left. Waveform lifts out at its current size and its opposite corner stays in place. The other tiles stay put. Double-click the exposed canvas to add a region, or press Option + V with Waveform focused to put it back in its original slot. Escape during the drag restores the split. To resize adjacent tiles together, drag their shared divider with no modifier keys.
 
-Empty workspaces default to floating. Double-click the dots to place a region near the pointer. You can drag across a whole row or column of regions. When the preview crosses an occupied area, the outline shows the nearest available landing spot. Release to place it there or press Escape to cancel. Resizing stops at neighboring edges.
+Empty workspaces default to floating. Double-click the dots to place a region near the pointer. You can drag across a whole row or column of regions. When the preview crosses an occupied area, the outline shows the proposed legal landing spot. Release to place it there or press Escape to cancel. Resizing stops at neighboring edges.
 
-A thin guide appears when a floating region’s edges or center come within five logical pixels of another region or the canvas. Resizing aligns only the edges you pull. Moving the center of a region into a similarly shaped gap previews a fit immediately.
+An isolated guide holds an edge within three logical pixels and eases out over the next six. Closely spaced guides have smaller ranges. A moving region can also snap to the canvas center. The outer canvas edges never snap. Resizing aligns only the edges you pull.
 
-To start a row or column, pause for 180 ms beside a single region. Try placing one region in a corner, then hover beside or below it with another. Workspace edges attract suggestions from farther away, and corners have the most reach. Moving away dismisses the suggestion.
+Move toward the center of a similarly shaped gap to preview a fit. Fast passes wait for you to slow down. Pause for about 120 ms beside an edge region to start a row along the top or bottom, or a column along the left or right. Interior regions still offer alignment guides and bounded gap fits. Try hovering beside a corner region and then below it. Small pointer reversals favor the current white outline. Drag farther to switch sides, including across a blocked strip.
 
-The white outline shows where the region will land. A partial fit changes the region’s proportions. Joining a row matches its height and keeps your width. Joining a column matches its width and keeps your height. The remaining dimension adjusts if space is tight or the gap is a close fit. Release to accept. Hold **Control** after starting the drag and through release to ignore alignment and fitting. The usual collision limits still apply.
+The outline shows where the region will land. A row matches its neighbor’s height and a column matches its width. If the remaining span needs at most 20% extra stretch, the preview fills it within the size limits. Wider openings keep the proportional fit. Between two different heights, point toward the left or right neighbor to match it. For different widths in a column, move toward the upper or lower neighbor. Crossing the midpoint switches an active preview without another pause. A bounded gap can still fill completely. Release to accept. Hold **Control** after starting the drag and through release for free positioning. Collision limits still apply.
 
 Adding a region first uses available canvas, trying a smaller size if necessary. If no usable space remains, it shares the largest existing frame. Dragging an existing region never makes room by moving its neighbors.
 
 ## Tiling a floating arrangement
 
-Arrange floating regions by dragging them, then press **Option + T** to fill the workspace. **Option + Shift + T** returns to floating. The solver divides the longer axis and groups nearby region centers on each side. Repeating this process gives equal areas while preserving approximate spatial order. Shift + T restores the remembered floating positions. Resetting the existing splits with B keeps their structure.
+Hold **Option + Shift** and double-click anywhere in a region to **Fill Available Space**. You can also right-click the region and choose **Fill Available Space** or press **Option + Shift + F**. The region expands into the largest clear rectangle containing its entire current frame. Neighbors stay put and the usual gutters remain. Use Undo to return to the previous size.
+
+Press **Option + T** to tile the workspace. The widest clear strip between groups becomes a divider halfway between their facing edges. Each group splits the same way until every region has a tile. A wide viewer beside a stack of smaller panels keeps that arrangement. If there is no clear strip, the solver chooses the split with the least overlap.
+
+**Option + Shift + T** restores the remembered floating positions. Repeating **Option + T** on an already tiled workspace keeps your divider adjustments. **Option + B** resets the proportions while keeping the split structure.
 
 The first three workspaces have examples. The other six start empty. S opens a temporary scratchpad above the current workspace. Shift + S there returns the selected region to the workspace below.
 

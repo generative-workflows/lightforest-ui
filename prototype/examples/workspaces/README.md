@@ -1,8 +1,14 @@
 # Build a Lightforest workspace with the defaults
 
-The [Workspaces app](desktop.rs) opens with a fixed rail and nine independent layouts. Click **+** to create a region. Drag its top-center handle to another region or onto a workspace number. Double-click empty canvas to add a region. On macOS, hold **Option + Shift** and drag inward from the lower-right part of Waveform to resize it and reveal empty canvas. The other regions stay in place. **Option + drag** moves it over other regions. Drag a shared divider with no modifiers to keep both regions tiled. The grid icon opens an overview. Read the [mouse and keyboard guide](SHORTCUTS.md) for the full command set.
+Run `cargo prototype` from the repository root. [Lightforest Prototype](desktop.rs) opens with a fixed rail and nine independent layouts. The shortcuts below use macOS keys. See the [mouse and keyboard guide](SHORTCUTS.md) for other platforms and the full command set.
 
-Choose **4** to start with [empty canvas](empty.png). Double-click to add floating regions. Drag across other regions to reach the far side. Thin guides help align floating regions. Drag toward the center of a similarly shaped gap to preview a fit. You can also drag a tile directly onto empty canvas. Pause beside a single region to start a row or column. Try either side of a corner region to see how the proposed layout changes. A white outline shows the landing spot. Use **Undo layout** in the rail to reverse a layout change. Press **Option + T** to tile everything and **Option + Shift + T** to restore the floating arrangement.
+## Try the workspace
+
+- **Create** — Choose **4** for an [empty canvas](empty.png). Double-click the dots to open the [region minimenu](canvas-picker.png). Press Enter for an **Empty Region**, or type and press Enter to place the first match. Double-click inside an empty region to choose content in place.
+- **Move and copy** — Drag a region’s top grip to another region, onto the canvas or onto a workspace number. Hold **Option** while dragging the grip to make a copy. **⌘D** duplicates the focused region.
+- **Resize** — On workspace **1**, hold **Option + Shift** and drag inward from the lower-right of Waveform to leave space beside it. Drag a shared gutter to resize both neighbors. **Option + Shift** and double-click fills available space.
+- **Arrange** — Drag toward the center of a gap or pause beside a region along the canvas edge to preview a row or column. **Option + T** tiles the regions using their positions. **Option + Shift + T** restores the floating arrangement. Use **Undo layout** in the rail to reverse a change.
+- **Identify and prompt** — **Option + L** cycles label styles, **F2** renames a region and **⌘I** opens a prompt for it. **⇧⌘I** lets you pick the target. The prototype copies the addressed prompt to your clipboard for pasting into chat. [See how targeting works](SHORTCUTS.md#region-labels-and-prompts).
 
 ![Five floating regions on the Studio dot grid](floating.png)
 
@@ -11,12 +17,6 @@ Open **Sound** on workspace 1 and drag Level. Both plots change as you move. Res
 ![Files on the left, waveform in the center, and compact Sound settings above the spectrum on the right](files.png)
 
 Open **Files** using the folder icon, select Dusk, then switch to Color by clicking 2. The selected file stays visible. The knobs on the right give way to Color’s histograms and comparison controls. The file preview is independent of the two pictures in the comparison.
-
-Run the app from the `lightforest-ui` directory.
-
-```sh
-cargo run --locked --release --example workspaces
-```
 
 Compare the same five regions [after tiling](arranged.png) and in the [workspace overview](overview.png).
 

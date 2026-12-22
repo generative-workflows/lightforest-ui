@@ -3,15 +3,26 @@ use gpui::{Keystroke, Modifiers};
 use lightforest_ui::region::tiles::Direction;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EditorMode {
+    Prompt,
+    PickRegion,
+    Rename,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
+    Labels,
+    Edit(EditorMode),
     Undo,
     Redo,
     Spawn,
     QuickSpawn,
+    Duplicate,
     SpawnFloat,
     Close,
     Float,
     Fullscreen,
+    FillAvailable,
     Split,
     SwapSplit,
     Balance,
@@ -48,13 +59,25 @@ pub fn command(key: &Keystroke) -> Option<Command> {
     use Command::*;
 
     let m = &key.modifiers;
+    if key.key == "f2" && *m == Modifiers::default() {
+        return Some(Edit(EditorMode::Rename));
+    }
     let primary = if cfg!(target_os = "macos") {
         m.platform && !m.control
     } else {
         m.control && !m.platform
     };
-    if primary && !m.alt && !m.function && key.key == "z" {
-        return Some(if m.shift { Redo } else { Undo });
+    if primary && !m.alt && !m.function {
+        return match key.key.as_str() {
+            "z" => Some(if m.shift { Redo } else { Undo }),
+            "i" => Some(Edit(if m.shift {
+                EditorMode::PickRegion
+            } else {
+                EditorMode::Prompt
+            })),
+            "d" if !m.shift => Some(Duplicate),
+            _ => None,
+        };
     }
     if !modified(m) || m.function {
         return None;
@@ -99,12 +122,14 @@ pub fn command(key: &Keystroke) -> Option<Command> {
     }
 
     Some(match (secondary, m.shift, name) {
+        (false, false, "l") => Labels,
         (false, false, "q" | "enter") => QuickSpawn,
         (false, false, "r") => Spawn,
         (false, true, "v") => SpawnFloat,
         (false, false, "c") => Close,
         (false, false, "v") | (true, false, "space") => Float,
         (false, false, "f" | "d") => Fullscreen,
+        (false, true, "f") => FillAvailable,
         (false, false, "p") => Pseudo,
         (false, true, "p") => Pin,
         (true, false, "c") => Center,
@@ -151,6 +176,14 @@ pub fn checks() {
         assert_eq!(press("super-v"), Some(Float));
         assert_eq!(press("super-alt-3"), Some(SendSilent(2)));
     }
+    assert_eq!(press("alt-shift-f"), Some(FillAvailable));
+    let duplicate = if cfg!(target_os = "macos") {
+        "cmd-d"
+    } else {
+        "ctrl-d"
+    };
+    assert_eq!(press(duplicate), Some(Duplicate));
+    assert_eq!(press("alt-d"), Some(Fullscreen));
     assert_eq!(press("alt-q"), Some(QuickSpawn));
     assert_eq!(press("alt-r"), Some(Spawn));
     assert_eq!(press("alt-shift-v"), Some(SpawnFloat));

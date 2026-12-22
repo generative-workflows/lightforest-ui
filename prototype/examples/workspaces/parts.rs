@@ -4,7 +4,17 @@ use lightforest_ui::prelude::*;
 
 use super::{color, motion, pane::Factory, sound};
 
+pub const EMPTY: usize = 0;
+pub const WAVEFORM: usize = 1;
+pub const SOUND: usize = 2;
+pub const SPECTRUM: usize = 3;
+pub const COMPARE: usize = 4;
+pub const COLOR: usize = 5;
+pub const TRAJECTORY: usize = 6;
+pub const MOTION: usize = 7;
+
 pub const NAMES: &[&str] = &[
+    "Empty Region",
     "Waveform",
     "Sound settings",
     "Spectrum",
@@ -13,6 +23,19 @@ pub const NAMES: &[&str] = &[
     "Trajectory",
     "Motion settings",
 ];
+
+struct Empty;
+
+impl Render for Empty {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        Theme::app(cx).surface()
+    }
+}
+
+fn empty(name: &'static str, cx: &mut App) -> Entity<View> {
+    let body = cx.new(|_| Empty);
+    View::keyed(body.entity_id().as_u64().to_string(), name, body, cx)
+}
 
 pub struct Parts {
     factories: [Factory; NAMES.len()],
@@ -24,7 +47,16 @@ impl Parts {
         let [compare, image] = color::parts(cx);
         let [path, motion] = motion::parts(cx);
         Self {
-            factories: [wave, voice, spectrum, compare, image, path, motion],
+            factories: [
+                Box::new(empty),
+                wave,
+                voice,
+                spectrum,
+                compare,
+                image,
+                path,
+                motion,
+            ],
         }
     }
 

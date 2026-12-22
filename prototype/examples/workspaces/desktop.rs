@@ -3,24 +3,27 @@
 mod commands;
 mod history;
 mod input;
+mod labels;
 mod motion;
+mod picker;
 mod rail;
 mod render;
 
 use super::{
     navigation::Drawer,
     palette::{self, Choice, Palette},
-    parts::{NAMES, Parts},
+    parts::{self, NAMES, Parts},
     shortcuts::{self, Command},
 };
 use gpui::{FocusHandle, MouseButton};
 use history::LayoutHistory;
 use input::Drag;
+use labels::{Editor, LabelMode};
 use lightforest_ui::{
     graph::{Camera, DotGrid},
     prelude::*,
     region::{
-        space::Space,
+        space::{SnapSettings, Space},
         tiles::{Direction, Id, Rect},
     },
 };
@@ -41,8 +44,13 @@ pub struct Desktop {
     pinned: HashSet<Id>,
     views: HashMap<Id, (usize, Entity<View>)>,
     parts: Parts,
+    // Region addresses survive content changes and history restoration.
+    next_id: Id,
+    names: HashMap<Id, String>,
+    labels: LabelMode,
+    editor: Option<Editor>,
     last: usize,
-    spawn_at: Option<[f32; 2]>,
+    picker: Option<picker::Picker>,
     focus: FocusHandle,
     palette: Option<Palette>,
     selected: usize,
@@ -51,6 +59,7 @@ pub struct Desktop {
     drawer: Drawer,
     area: Rect,
     gap: f32,
+    snap: SnapSettings,
     transition: Option<Transition>,
 }
 
@@ -66,7 +75,12 @@ impl Desktop {
                 }
             })
             .detach();
+            labels::listen(w, cx);
             let mut host = Self {
+                next_id: 1,
+                names: HashMap::new(),
+                labels: LabelMode::Hidden,
+                editor: None,
                 history: LayoutHistory::default(),
                 spaces: Default::default(),
                 grid: DotGrid::default(),
@@ -75,8 +89,8 @@ impl Desktop {
                 pinned: HashSet::new(),
                 views: HashMap::new(),
                 parts: Parts::new(cx),
-                last: 0,
-                spawn_at: None,
+                last: parts::EMPTY,
+                picker: None,
                 focus,
                 palette: None,
                 selected: 0,
@@ -85,25 +99,33 @@ impl Desktop {
                 drawer: Drawer::new(cx),
                 area: Rect::default(),
                 gap: 0.,
+                snap: SnapSettings::default(),
                 transition: None,
             };
             host.measure(w, Theme::app(cx));
             let area = host.area;
             let side = (area.w * 0.22).clamp(260., 390.);
-            for (page, (content, controls)) in [(0, 1), (3, 4), (5, 6)].into_iter().enumerate() {
+            for (page, (content, controls)) in [
+                (parts::WAVEFORM, parts::SOUND),
+                (parts::COMPARE, parts::COLOR),
+                (parts::TRAJECTORY, parts::MOTION),
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 host.active = page;
-                let main = host.spawn(content, false, cx);
-                let settings = host.spawn(controls, false, cx);
+                let main = host.spawn(content, false, None, cx);
+                let settings = host.spawn(controls, false, None, cx);
                 host.spaces[page].resize(main, Direction::Right, area.w / 2. - side, area);
                 if page == 0 {
-                    let bars = host.create(2, cx);
+                    let bars = host.create(parts::SPECTRUM, cx);
                     host.spaces[page].dock(bars, Some(settings), Some(Direction::Down), area);
                     host.spaces[page].resize(settings, Direction::Down, 126. - area.h / 2., area);
                 }
                 host.spaces[page].focus(main);
             }
             host.active = 0;
-            host.last = 0;
+            host.last = parts::EMPTY;
             host
         })
     }
@@ -138,17 +160,23 @@ impl Desktop {
     fn frames(&self) -> Vec<(Id, Rect)> {
         self.space().layout(self.bounds(), self.gap)
     }
+    // A drag copy reserves this number only when the drop succeeds.
+    fn register(&mut self, id: Id, view: (usize, Entity<View>)) {
+        debug_assert_eq!(id, self.next_id);
+        self.next_id += 1;
+        self.views.insert(id, view);
+    }
+
     fn create(&mut self, kind: usize, cx: &mut App) -> Id {
         let view = self.parts.spawn(kind, cx);
-        let id = view.entity_id().as_u64();
-        self.views.insert(id, (kind, view));
+        let id = self.next_id;
+        self.register(id, (kind, view));
         id
     }
-    fn spawn(&mut self, kind: usize, floating: bool, cx: &mut App) -> Id {
+    fn spawn(&mut self, kind: usize, floating: bool, point: Option<[f32; 2]>, cx: &mut App) -> Id {
         let id = self.create(kind, cx);
         let bounds = self.bounds();
         let target = self.space().focused();
-        let point = self.spawn_at.take();
         let space = self.current();
         if floating {
             let mut r = bounds.centered(bounds.w * 0.32, bounds.h * 0.4);
@@ -180,23 +208,40 @@ pub fn snapshots(dir: &str) -> anyhow::Result<()> {
     use crate::capture::headless::Harness;
     let mut h = Harness::new(1280., 760., 1., Desktop::new)?;
     for name in [
-        "tiled", "empty", "floating", "arranged", "overview", "picker",
+        "tiled",
+        "label-focus",
+        "label-numbers",
+        "label-pick",
+        "label-prompt",
+        "empty",
+        "floating",
+        "canvas-picker",
+        "arranged",
+        "overview",
+        "picker",
     ] {
-        h.window.update(&mut h.cx, |s, _, cx| {
+        h.window.update(&mut h.cx, |s, w, cx| {
             match name {
-                "empty" => s.run(Command::Switch(3), cx),
+                "label-focus" | "label-numbers" => s.run(Command::Labels, cx),
+                "label-pick" => s.run(Command::Edit(shortcuts::EditorMode::PickRegion), cx),
+                "label-prompt" => s.run(Command::Edit(shortcuts::EditorMode::Prompt), cx),
+                "empty" => {
+                    s.labels = LabelMode::Hidden;
+                    s.run(Command::Switch(3), cx)
+                }
                 "floating" => {
                     for (kind, x, y, w, h) in [
-                        (0, 38., 34., 535., 235.),
-                        (1, 38., 301., 284., 126.),
-                        (2, 38., 463., 535., 246.),
-                        (5, 647., 34., 523., 310.),
-                        (3, 647., 400., 523., 309.),
+                        (parts::WAVEFORM, 38., 34., 535., 235.),
+                        (parts::SOUND, 38., 301., 284., 126.),
+                        (parts::SPECTRUM, 38., 463., 535., 246.),
+                        (parts::TRAJECTORY, 647., 34., 523., 310.),
+                        (parts::COMPARE, 647., 400., 523., 309.),
                     ] {
                         let id = s.create(kind, cx);
                         s.current().float(id, Rect { x, y, w, h });
                     }
                 }
+                "canvas-picker" => s.open_picker([366., 330.], None, w, cx),
                 "arranged" => s.run(Command::TileAll, cx),
                 "overview" => s.run(Command::Overview, cx),
                 "picker" => s.run(Command::Spawn, cx),
@@ -206,6 +251,14 @@ pub fn snapshots(dir: &str) -> anyhow::Result<()> {
             cx.notify();
         })?;
         h.draw()?;
+        if name == "label-prompt" {
+            h.window.update(&mut h.cx, |s, w, cx| {
+                if let Some(editor) = &s.editor {
+                    editor.example(w, cx);
+                }
+            })?;
+            h.draw()?;
+        }
         h.cx.capture_screenshot(h.window.into())?
             .save(format!("{dir}/{name}.png"))?;
     }

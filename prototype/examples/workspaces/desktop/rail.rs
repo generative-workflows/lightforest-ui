@@ -19,7 +19,9 @@ impl Desktop {
                 .h(px(height))
                 .on_click(cx.listener(move |s, _, w, cx| {
                     s.focus.focus(w, cx);
+                    s.editor = None;
                     s.palette = None;
+                    s.picker = None;
                     s.drawer.toggle(tool);
                     cx.notify();
                 }))
@@ -46,7 +48,11 @@ impl Desktop {
                             let _ = target.update(cx, |s, cx| {
                                 if s.drag.as_ref().is_some_and(|g| g.preview.is_some()) {
                                     s.focus.focus(w, cx);
-                                    s.run(Command::Send(i), cx);
+                                    if s.drag.as_ref().is_some_and(|g| g.copy.is_some()) {
+                                        s.drop_copy_on_workspace(i, cx);
+                                    } else {
+                                        s.run(Command::Send(i), cx);
+                                    }
                                     cx.stop_propagation()
                                 }
                             });

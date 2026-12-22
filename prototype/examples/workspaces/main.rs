@@ -96,7 +96,7 @@ fn main() -> Result<()> {
             window_bounds: Some(WindowBounds::Maximized(bounds)),
             window_min_size: Some(size(px(800.), px(510.))),
             titlebar: Some(TitlebarOptions {
-                title: Some("Lightforest  ·  Workspaces".into()),
+                title: Some("Lightforest Prototype".into()),
                 ..Default::default()
             }),
             ..Default::default()

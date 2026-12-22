@@ -1,16 +1,18 @@
-# Lightforest UI for GPUI
+# Lightforest Prototype
 
-Native controls, editors and workspace layouts for Rust applications built with GPUI. The kit includes five runnable examples. Each application owns its data, commands, clocks and media. No scripting runtime is required.
+Use this project to iterate on the look and feel of Lightforest. Run `cargo prototype` from the repository root to try changes in the full workspace, or use the component Workbench to inspect an individual control. The five examples run independently of Luau.
+
+The desktop app uses the [UI](../crates/ui) and [workspace](../crates/workspace) crates. Changes here reach the app only when deliberately ported. Run the commands below from `prototype/`.
 
 [Prelude](src/prelude.rs) · [Visual system](VISUALS.md) · [Placement guide](PROPORTIONS.md) · [Example workspaces](#example-workspaces) · [Workbench catalogue](examples/workbench/stories.rs)
 
-## Use the kit
+## Use the prototype kit
 
 With this repository checked out beside your Rust application, add the following dependencies to the application’s `Cargo.toml`.
 
 ```toml
 [dependencies]
-lightforest-ui = { path = "../lightforest-ui" }
+lightforest-ui = { path = "../lightforest-ui/prototype" }
 gpui = "=0.3.0"
 ```
 
@@ -20,7 +22,7 @@ Start with the [prelude](src/prelude.rs) and call `lightforest_ui::init(cx)?` on
 
 | Local Mac app | Source | Try it |
 | --- | --- | --- |
-| `target/LightforestWorkspaces.app` | [Workspaces](examples/workspaces/main.rs) | Open the region picker with +. Switch with 1–9 in the rail. [Float, split and tile](examples/workspaces/SHORTCUTS.md) the live regions. |
+| `target/LightforestPrototype.app` | [Lightforest Prototype](examples/workspaces/main.rs) | Open the region picker with +. Switch with 1–9 in the rail. [Float, split and tile](examples/workspaces/SHORTCUTS.md) the live regions. |
 | `target/LightforestWorkbench.app` | [Component Workbench](examples/workbench/main.rs) | Find a control, exercise it, switch widths and reset its state. |
 | `target/LightforestComposition.app` | [Mixer](examples/composition/mixer.rs) | Raise Drums, swap the channels, then press the same button to raise Bass. |
 | `target/LightforestCatalogue.app` | [Signal desk](examples/catalogue.rs) | Switch between Signal, Orbit and Compare. Try Compact, drag the gain knob or move the curve point. |
@@ -36,7 +38,7 @@ cargo run --locked --release --example catalogue
 cargo run --locked --release --example gallery
 ```
 
-On macOS, `sh package-macos.sh composition` creates a locally signed bundle. Substitute `workspaces`, `workbench`, `catalogue` or `gallery` for the other examples. Metal shaders compile at runtime.
+On macOS, `sh package-macos.sh prototype` creates `target/LightforestPrototype.app`. If you already have `../target/LightforestWorkspaces.app`, the same command updates that launcher too. Substitute `workbench`, `composition`, `catalogue` or `gallery` for the other examples. Metal shaders compile at runtime.
 
 ## Start with the defaults
 
@@ -68,6 +70,8 @@ This snippet shows the layout. Attach `.on_click(cx.listener(...))` in a view to
 [Walk through the complete Sound workspace](examples/workspaces/README.md) or run `cargo run --locked --release --example workspaces`. Click **+** to add a live region. The rail starts with Sound on 1, Color on 2 and Motion on 3. Workspaces 4–9 start empty. [Files and Tasks](examples/workspaces/navigation/tools.rs) stay available across workspaces. Use the grid icon to see all nine layouts and the information icon for [shortcuts](examples/workspaces/SHORTCUTS.md).
 
 The kit's [Space](src/region/space.rs) combines a [split tree](src/region/tiles.rs) and floating frames. The [example](examples/workspaces/desktop.rs) owns its views, shortcuts, transitions and workspace count. The original fixed layouts remain available with `cargo run --locked --release --example workspaces -- --classic`.
+
+To tune floating placement, override the `snap` field in [Desktop](examples/workspaces/desktop.rs). [SnapSettings](src/region/space/assist/settings.rs) holds the defaults. For example, `snap: SnapSettings { alignment_reach: 8., ..Default::default() },` increases the exact hold to eight logical pixels for an isolated guide. Tune the release distance with `alignment_falloff`. The separate `layout_tolerance` controls how rows and edges are recognized. Each drag keeps the settings it started with. Set `hover_delay` to `Duration::ZERO` for immediate hover suggestions.
 
 | Workspace | Try it |
 | --- | --- |
@@ -180,7 +184,7 @@ Call `lightforest_ui::init(cx)` once before constructing views. Build local API 
 | Rows and tables | [Table, TableColumn, Sort](src/navigation/table.rs), [variable_rows](src/navigation/variable.rs), [scrollbar](src/layout/scrollbar.rs) | [Sortable queue](examples/workbench/sample/data.rs), [10,000 expandable entries](examples/workbench/sample/data/entries.rs) |
 | Inline charts | [sparkline](src/plot/sparkline.rs), [sparkbars](src/plot/meter.rs) | [Activity and utilization](examples/workbench/sample/data.rs) |
 | Regions | [View, DockLayout](src/region.rs), [region, workspace, workspace_with_policies](src/region/docking.rs), [Policy, Tabs, gutter, snap_edge](src/region/policy.rs) | [Docked views](examples/gallery.rs), [tested rules](examples/gallery/docking.rs) |
-| Floating and tiled layouts | [Space](src/region/space.rs), [Tiles](src/region/tiles.rs), [SnapTargets](src/region/space/assist.rs) | [Workspaces](examples/workspaces/desktop.rs), [movement and sizing](examples/workspaces/desktop/input/drag.rs) |
+| Floating and tiled layouts | [Space](src/region/space.rs), [Tiles](src/region/tiles.rs), [SnapTargets](src/region/space/assist.rs), [SnapSettings](src/region/space/assist/settings.rs) | [Workspaces](examples/workspaces/desktop.rs), [movement and sizing](examples/workspaces/desktop/input/drag.rs) |
 | Local rendering | [Cached](src/layout/cached.rs) | [Signal plot and spectrum](examples/catalogue/dashboard.rs) |
 | Graph | [Camera](src/graph/camera.rs), [Scene](src/graph/scene.rs), [Node, Wire, paint_connections](src/graph.rs), [NodeFrame, Annotation, control_field](src/node.rs) | [Nodes and wires](examples/workbench/sample/graph.rs) |
 | Color and mapping | [Hsv, ColorWheel](src/color.rs), [Points](src/mapping/editor.rs), [ramp, curve, point_handle](src/mapping.rs) | [Channel](examples/catalogue/library.rs) |

@@ -2,7 +2,7 @@
 name = "lightforest-ui"
 version = "0.1.0"
 edition = "2024"
-description = "Native controls, graphics and workspace layouts for GPUI"
+description = "Lightforest Prototype for exploring GPUI controls, graphics and workspace layouts"
 repository = "https://github.com/generative-workflows/lightforest-ui"
 publish = false
 

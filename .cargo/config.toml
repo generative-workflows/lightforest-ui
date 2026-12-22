@@ -1,0 +1,2 @@
+[alias]
+prototype = "run --locked --manifest-path prototype/Cargo.toml --example workspaces"

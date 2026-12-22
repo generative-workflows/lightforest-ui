@@ -1,12 +1,18 @@
 # Lightforest UI
 
-This Cargo workspace is the starting point for porting the original GPUI kit one component at a time.
+The Lightforest desktop app uses the GPUI components and workspace layouts in `crates/`. For visual experiments, start with [Lightforest Prototype](#lightforest-prototype).
 
 - [lightforest-ui](crates/ui) provides `Theme`, `button`, `checkbox`, `label`, `progress`, `rule`, and `switch`.
 - [lightforest-workspace](crates/workspace) hosts tiled and floating regions. Drag the top grip to move a region or drag a shared edge to resize.
-- [Workbench](examples/workbench) shows the six components together. Click **Add one**, flip the switch, or toggle **Lock**.
+- [Workbench](examples/workbench) demonstrates the components and layouts. Click **Add one**, flip the switch, or toggle **Lock**.
 
-Run the new Workbench from the repository root with `cargo run --locked -p workbench`.
+Run the Workbench from the repository root with `cargo run --locked -p workbench`.
+
+## Lightforest Prototype
+
+Run `cargo prototype` from the repository root to open the [workspace prototype](prototype/examples/workspaces/README.md). Use it to try a layout, refine a control, or compare interactions in a working interface. For individual components, run `cargo run --locked --manifest-path prototype/Cargo.toml --example workbench`.
+
+The [prototype project](prototype/README.md) has its own Cargo manifest, lockfile and five examples. Changes there stay local to the prototype. When a design works, port its drawing and layout to the relevant crate and check its behavior in the desktop app.
 
 ## Layout
 
@@ -68,10 +74,3 @@ let sigil = icon(Lightforest::Sigil).size(px(24.)).text_color(theme.accent);
 The [icon catalogue](crates/ui/src/icons) stores static SVG markup. The checkbox uses
 `Lightforest::CheckboxMark` to preserve its original shape. The [Tabler outlines](https://github.com/tabler/tabler-icons/tree/main/icons/outline)
 use the [MIT license](crates/ui/assets/Tabler-LICENSE).
-
-## Compare with the original
-
-The [original kit and five examples](legacy/README.md) live in a separate Cargo project
-with their own lockfile. Run the original Workbench from the repository root with
-`cargo run --locked --manifest-path legacy/Cargo.toml --example workbench`.
-Run other commands from the original README inside `legacy/`.

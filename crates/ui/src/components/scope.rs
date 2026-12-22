@@ -33,7 +33,7 @@ pub fn scope(theme: &Theme, samples: PlotSamples<impl AsRef<[f32]> + 'static>) -
             let steps = f32::from(width).ceil().max(1.) as usize;
             let mut path = PathBuilder::stroke(px(1.25));
             let mut connected = false;
-            // Legacy draws one segment per logical pixel, including both endpoints.
+            // The prototype draws one segment per logical pixel, including both endpoints.
             for i in 0..=steps {
                 let t = i as f32 / steps as f32;
                 let x = (samples.start + t * samples.span) * (samples.total - 1) as f32

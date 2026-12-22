@@ -59,7 +59,7 @@ fn main() -> Result<()> {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(780.), px(550.))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Lightforest  ·  Component Workbench".into()),
+                    title: Some("Lightforest Prototype  ·  Component Workbench".into()),
                     ..Default::default()
                 }),
                 ..Default::default()

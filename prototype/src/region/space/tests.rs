@@ -267,3 +267,312 @@ fn every_region_stays_visible_when_the_canvas_fills_or_shrinks() {
         }
     }
 }
+
+#[test]
+fn blocked_preview_tracks_along_the_wall_then_crosses_once() {
+    let area = Rect {
+        x: 0.,
+        y: 0.,
+        w: 1200.,
+        h: 840.,
+    };
+    let wall = Rect {
+        x: 500.,
+        w: 200.,
+        ..area
+    };
+    let mut original = Space::default();
+    original.float(1, wall);
+    original.float(
+        2,
+        Rect {
+            x: 760.,
+            y: 430.,
+            w: 200.,
+            h: 150.,
+        },
+    );
+    let mut last = None;
+    for (i, (x, expected)) in [
+        (599., 396.),
+        (601., 396.),
+        (604., 396.),
+        (605., 804.),
+        (600., 804.),
+        (596., 804.),
+        (595., 396.),
+        (900., 900.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut next = original.clone();
+        let y = 340. + i as f32;
+        next.move_float_near(2, [x - 100., y], area, last.map(|r| (r, 8.)));
+        let r = next.floating_frame(2).unwrap();
+        assert!(!r.intersects(wall));
+        assert_eq!((r.x + 100., r.y), (expected, y));
+        last = Some(r);
+    }
+}
+
+#[test]
+fn fill_keeps_the_whole_frame_and_leaves_neighbors_and_gutters_alone() {
+    let mut s = Space::default();
+    s.float(1, FRAME);
+    s.fill_available(1, AREA);
+    assert_eq!(s.floating_frame(1), Some(AREA));
+
+    // Growing all the way right first would leave only a short strip at the top.
+    let corner = Rect {
+        x: 720.,
+        y: 280.,
+        ..FRAME
+    };
+    s.float(1, FRAME);
+    s.float(2, corner);
+    s.fill_available(1, AREA);
+    assert_eq!(s.floating_frame(1), Some(Rect { w: 664., ..AREA }));
+    assert_eq!(s.floating_frame(2), Some(corner));
+    let filled = s.clone();
+    s.fill_available(1, AREA);
+    s.fill_available(99, AREA);
+    assert_eq!(s, filled);
+}
+
+#[test]
+fn fill_can_stop_short_of_both_axes_for_a_larger_rectangle() {
+    let mut s = Space::default();
+    // The widest and tallest options both waste more space than the middle one.
+    s.float(1, FRAME);
+    s.float(
+        2,
+        Rect {
+            x: 804.,
+            y: 284.,
+            w: 200.,
+            h: 140.,
+        },
+    );
+    s.float(
+        3,
+        Rect {
+            x: 444.,
+            y: 528.,
+            w: 200.,
+            h: 120.,
+        },
+    );
+    s.fill_available(1, AREA);
+    assert_eq!(
+        s.floating_frame(1),
+        Some(Rect {
+            w: 748.,
+            h: 520.,
+            ..AREA
+        })
+    );
+}
+
+#[test]
+fn filling_a_vacated_slot_preserves_the_other_tiles() {
+    let mut s = Space::default();
+    s.dock(1, None, None, AREA);
+    s.dock(2, Some(1), Some(Right), AREA);
+    let before = s.clone();
+    s.fill_available(1, AREA);
+    assert_eq!(s, before);
+    let original = s.layout(AREA, 4.);
+    s.lift(1, FRAME);
+    s.fill_available(1, AREA);
+    assert_eq!(s.floating_frame(1), Some(original[0].1));
+    assert_eq!(s.layout(AREA, 4.)[0], original[1]);
+    s.tile_all(AREA);
+    assert_eq!(s.layout(AREA, 4.), original);
+    s.float_all(AREA);
+    for (id, rect) in original {
+        assert_eq!(s.floating_frame(id), Some(rect));
+    }
+}
+
+#[test]
+fn tiling_preserves_a_wide_viewer_and_asymmetric_stack_then_restores_floats() {
+    let frames = [
+        (
+            3,
+            Rect {
+                x: 800.,
+                y: 226.,
+                w: 220.,
+                h: 440.,
+            },
+        ),
+        (
+            1,
+            Rect {
+                x: 72.,
+                y: 20.,
+                w: 654.,
+                h: 630.,
+            },
+        ),
+        (
+            2,
+            Rect {
+                x: 810.,
+                y: 22.,
+                w: 200.,
+                h: 160.,
+            },
+        ),
+    ];
+    let mut s = Space::default();
+    for (id, r) in frames {
+        s.float(id, r);
+    }
+    s.tile_all(AREA);
+    let expected = [
+        (1, Rect { w: 711., ..AREA }),
+        (
+            2,
+            Rect {
+                x: 763.,
+                y: 4.,
+                w: 289.,
+                h: 200.,
+            },
+        ),
+        (
+            3,
+            Rect {
+                x: 763.,
+                y: 204.,
+                w: 289.,
+                h: 480.,
+            },
+        ),
+    ];
+    for ((id, r), (key, e)) in s.layout(AREA, 0.).into_iter().zip(expected) {
+        assert_eq!(id, key);
+        assert!(
+            (r.x - e.x).abs() + (r.y - e.y).abs() + (r.h - e.h).abs() + (r.w - e.w).abs() < 0.001
+        );
+    }
+    s.resize(1, Right, -25., AREA);
+    let resized = s.clone();
+    s.tile_all(AREA);
+    assert_eq!(s, resized);
+    s.float_all(AREA);
+    for (id, r) in frames {
+        assert_eq!(s.floating_frame(id), Some(r));
+    }
+}
+
+#[test]
+fn horizontal_divider_clamps_at_either_minimum_and_ignores_sideways_motion() {
+    let mut s = Space::default();
+    let below = Rect {
+        y: FRAME.y + FRAME.h + 4.,
+        ..FRAME
+    };
+    s.float(1, FRAME);
+    s.float(2, below);
+    for (id, edge) in [(1, Down), (2, Up)] {
+        let divider = s.shared_divider(id, edge, [200., 264.], AREA).unwrap();
+        for (dy, top_height) in [(-500., 96.), (16., 216.), (500., 304.)] {
+            let mut moved = s.clone();
+            moved.resize_divider(&divider, [80., dy]);
+            let a = moved.floating_frame(1).unwrap();
+            let b = moved.floating_frame(2).unwrap();
+            assert_eq!(
+                a,
+                Rect {
+                    h: top_height,
+                    ..FRAME
+                }
+            );
+            assert_eq!(a.y + a.h + 4., b.y);
+            assert_eq!(b.y + b.h, below.y + below.h);
+            assert_eq!((b.x, b.w), (below.x, below.w));
+        }
+    }
+}
+
+#[test]
+fn partial_divider_does_not_capture_empty_space_or_push_past_an_outsider() {
+    let mut s = Space::default();
+    s.float(1, Rect { h: 450., ..FRAME });
+    s.float(2, Rect { x: 410., ..FRAME });
+    s.float(
+        3,
+        Rect {
+            x: 450.,
+            y: 290.,
+            ..FRAME
+        },
+    );
+    assert!(s.shared_divider(1, Right, [408., 360.], AREA).is_none());
+    assert!(s.shared_divider(3, Left, [448., 360.], AREA).is_none());
+    let divider = s.shared_divider(2, Left, [408., 120.], AREA).unwrap();
+    s.resize_divider(&divider, [160., 0.]);
+    assert_eq!(s.floating_frame(1).unwrap().w, 360.);
+    assert_eq!(s.floating_frame(2).unwrap().x, 450.);
+    assert_eq!(s.floating_frame(3).unwrap().x, 450.);
+}
+
+#[test]
+fn aligned_but_disconnected_dividers_resize_separately() {
+    let mut s = Space::default();
+    for (id, x, y) in [
+        (1, 86., 62.),
+        (2, 410., 62.),
+        (3, 86., 266.),
+        (4, 410., 266.),
+    ] {
+        s.float(id, Rect { x, y, ..FRAME });
+    }
+    let original = s.clone();
+    let divider = s.shared_divider(1, Right, [408., 100.], AREA).unwrap();
+    s.resize_divider(&divider, [-50., 0.]);
+    assert_eq!(s.floating_frame(1).unwrap().w, 270.);
+    assert_eq!(s.floating_frame(2).unwrap().x, 360.);
+    for id in [3, 4] {
+        assert_eq!(s.floating_frame(id), original.floating_frame(id));
+    }
+}
+
+#[test]
+fn a_floating_region_can_share_a_split_without_undocking_its_neighbors() {
+    let mut s = Space::default();
+    s.dock(1, None, None, AREA);
+    s.dock(2, Some(1), Some(Right), AREA);
+    s.dock(3, Some(2), Some(Down), AREA);
+    let frames = s.layout(AREA, 4.);
+    s.lift(1, frames[0].1);
+    for (id, edge, y) in [(1, Right, 120.), (2, Left, 120.), (3, Left, 420.)] {
+        let mut moved = s.clone();
+        let divider = s.shared_divider(id, edge, [552., y], AREA).unwrap();
+        moved.resize_divider(&divider, [50., 0.]);
+        assert_eq!(moved.floating_frame(1).unwrap().w, 548.);
+        for key in [2, 3] {
+            assert!(!moved.floating(key));
+            assert_eq!(frame(&moved, key).x, 602.);
+        }
+    }
+}
+
+#[test]
+fn partial_mixed_gutter_does_not_move_unrelated_tiles_in_the_same_split() {
+    let mut s = Space::default();
+    s.dock(1, None, None, AREA);
+    s.dock(2, Some(1), Some(Right), AREA);
+    s.dock(3, Some(2), Some(Down), AREA);
+    s.lift(1, Rect { x: 230., ..FRAME });
+    let original = s.layout(AREA, 4.);
+    let divider = s.shared_divider(1, Right, [552., 100.], AREA).unwrap();
+    s.resize_divider(&divider, [30., 0.]);
+    assert_eq!(s.floating_frame(1).unwrap().w, 350.);
+    assert_eq!(s.floating_frame(2).unwrap().x, 584.);
+    assert_eq!(s.layout(AREA, 4.)[0], original[1]);
+    assert_eq!(s.focused(), Some(1));
+}

@@ -172,3 +172,107 @@ fn reserved_slots_preserve_splits_without_becoming_neighbors_or_targets() {
     assert_eq!(tiles.ids(), [2, 3, 1]);
     assert_eq!(tiles.neighbor(3, Right, AREA), Some(1));
 }
+
+#[test]
+fn a_wide_canvas_can_split_into_rows_before_columns() {
+    let frames = vec![
+        (
+            1,
+            Rect {
+                x: 42.,
+                y: 32.,
+                w: 300.,
+                h: 120.,
+            },
+        ),
+        (
+            2,
+            Rect {
+                x: 400.,
+                y: 32.,
+                w: 400.,
+                h: 120.,
+            },
+        ),
+        (
+            3,
+            Rect {
+                x: 42.,
+                y: 232.,
+                w: 750.,
+                h: 360.,
+            },
+        ),
+    ];
+    let tiles = Tiles::from_frames(frames, AREA);
+    let layout = tiles.layout(AREA, 4.);
+    assert_eq!(layout[0].1.h, 178.);
+    assert_eq!(layout[1].1.h, 178.);
+    assert_eq!(
+        layout[2].1,
+        Rect {
+            y: 194.,
+            h: 418.,
+            ..AREA
+        }
+    );
+}
+
+#[test]
+fn pinwheel_without_a_clear_divider_tiles_independently_of_focus_order() {
+    let mut frames = vec![
+        (
+            1,
+            Rect {
+                x: 32.,
+                y: 12.,
+                w: 530.,
+                h: 196.,
+            },
+        ),
+        (
+            2,
+            Rect {
+                x: 566.,
+                y: 12.,
+                w: 266.,
+                h: 396.,
+            },
+        ),
+        (
+            3,
+            Rect {
+                x: 300.,
+                y: 412.,
+                w: 532.,
+                h: 200.,
+            },
+        ),
+        (
+            4,
+            Rect {
+                x: 32.,
+                y: 212.,
+                w: 264.,
+                h: 400.,
+            },
+        ),
+        (
+            5,
+            Rect {
+                x: 300.,
+                y: 212.,
+                w: 262.,
+                h: 196.,
+            },
+        ),
+    ];
+    let tiles = Tiles::from_frames(frames.clone(), AREA);
+    frames.reverse();
+    assert_eq!(tiles, Tiles::from_frames(frames, AREA));
+    let layout = tiles.layout(AREA, 0.);
+    assert_eq!(layout.len(), 5);
+    assert!(layout.iter().all(|(_, r)| r.w >= 120. && r.h >= 80.));
+    let covered: f32 = layout.iter().map(|(_, r)| r.w * r.h).sum();
+    assert!((covered - AREA.w * AREA.h).abs() < 0.1);
+}

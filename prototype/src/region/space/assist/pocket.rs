@@ -1,14 +1,17 @@
 mod hover;
 
-use super::{GAP, REACH, Rect, SnapTargets};
+use super::{GAP, Rect, SnapSettings, SnapTargets};
 use crate::region::space::{MIN_HEIGHT, MIN_WIDTH};
 
-const ASPECT_TOLERANCE: f32 = 1.2;
-
 impl SnapTargets {
-    /// Fit a bounded hole or extend a row or column. The same target is used
-    /// for the outline and for placement. No search along the drag path.
+    /// Fit a bounded hole or extend a row or column along a canvas edge.
+    /// The same target is used for the outline and for placement.
     pub fn pocket(&self, frame: Rect) -> Option<Rect> {
+        self.pocket_near(frame, None)
+    }
+
+    /// Keep a valid center fit across close ties between full and partial fits.
+    pub fn pocket_near(&self, frame: Rect, previous: Option<Rect>) -> Option<Rect> {
         let x = frame.x + frame.w * 0.5;
         let y = frame.y + frame.h * 0.5;
         if !self.area.contains([x, y]) || self.neighbors.len() < 2 {
@@ -20,6 +23,16 @@ impl SnapTargets {
             dx.hypot(dy)
         };
 
+        let settings = &self.settings;
+        let scale = settings.min_fit_scale..=settings.max_fit_scale;
+        let rank = |r| {
+            distance(r)
+                - if previous == Some(r) {
+                    settings.switch_margin
+                } else {
+                    0.
+                }
+        };
         self.gaps_at([x, y])
             .filter_map(|(r, walls)| {
                 let sx = r.w / frame.w;
@@ -29,14 +42,16 @@ impl SnapTargets {
                 (walls >= 2
                     && r.w >= MIN_WIDTH
                     && r.h >= MIN_HEIGHT
-                    && (0.65..=1.5).contains(&sx)
-                    && (0.65..=1.5).contains(&sy)
-                    && sx.max(sy) <= ASPECT_TOLERANCE * sx.min(sy)
-                    && distance(r) <= (0.24 * r.w.min(r.h)).min(56.))
+                    && scale.contains(&sx)
+                    && scale.contains(&sy)
+                    && sx.max(sy) <= settings.aspect_tolerance * sx.min(sy)
+                    && distance(r)
+                        <= (settings.gap_reach_fraction * r.w.min(r.h))
+                            .min(settings.gap_reach_limit))
                 .then_some(r)
             })
             .chain(self.extensions(frame))
-            .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
+            .min_by(|a, b| rank(*a).total_cmp(&rank(*b)))
     }
 
     fn gaps_at(&self, [x, y]: [f32; 2]) -> impl Iterator<Item = (Rect, usize)> + '_ {
@@ -70,12 +85,14 @@ impl SnapTargets {
             .filter(move |r| {
                 let dx = frame.x + frame.w * 0.5 - (r.x + r.w * 0.5);
                 let dy = frame.y + frame.h * 0.5 - (r.y + r.h * 0.5);
-                dx.hypot(dy) <= (0.30 * r.w.min(r.h)).min(72.)
+                let settings = &self.settings;
+                dx.hypot(dy)
+                    <= (settings.extension_reach_fraction * r.w.min(r.h))
+                        .min(settings.extension_reach_limit)
             })
     }
 
-    // Use the end region to set row height. Only one edge has to line up,
-    // so a row of panels with uneven bottoms still has a meaningful top.
+    // Use the end region to set the height, even when the other panels are shorter.
     fn extension(&self, frame: Rect, horizontal: bool, after: bool) -> Option<Rect> {
         // Transposition lets columns use exactly the same rules as rows.
         let orient = |r: Rect| oriented(r, horizontal);
@@ -92,10 +109,9 @@ impl SnapTargets {
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))?
             .1;
-        let aligned = neighbors.any(|r| {
-            r != end && ((r.y - end.y).abs() <= REACH || (r.y + r.h - end.y - end.h).abs() <= REACH)
-        });
-        if !aligned {
+        let area = orient(self.area);
+        if !neighbors.any(|r| r != end && shares_edge(area, r, end, self.settings.layout_tolerance))
+        {
             return None;
         }
 
@@ -112,15 +128,18 @@ impl SnapTargets {
         }
 
         // Large changes wait for a deliberate hover.
-        if end.h > moving.h * 1.5 {
+        if end.h > moving.h * self.settings.max_fit_scale {
             return None;
         }
         let ideal = moving.w * end.h / moving.h;
         let available = hi - lo;
-        if available * ASPECT_TOLERANCE < ideal {
+        if available * self.settings.aspect_tolerance < ideal {
             return None;
         }
-        let width = fit_length(moving, end.h, available);
+        let minimum = if horizontal { MIN_WIDTH } else { MIN_HEIGHT };
+        let width = fit_length(moving, end.h, available, &self.settings)
+            .max(minimum)
+            .min(available);
         let target = orient(Rect {
             x: if after { lo } else { hi - width },
             w: width,
@@ -159,16 +178,27 @@ impl SnapTargets {
     }
 }
 
-// Match the row height independently of width (transpose for columns).
-// Keep the dragged length unless the gap is tight or nearly proportional.
-fn fit_length(source: Rect, height: f32, available: f32) -> f32 {
-    let sx = available / source.w;
-    let sy = height / source.h;
-    if sx <= ASPECT_TOLERANCE || (sx <= 1.5 && sx.max(sy) <= ASPECT_TOLERANCE * sx.min(sy)) {
-        available
-    } else {
-        source.w
+// In row coordinates both regions must follow the same top or bottom edge.
+// Transposing a column makes its left and right edges the top and bottom.
+fn shares_edge(area: Rect, a: Rect, b: Rect, reach: f32) -> bool {
+    let bottom = area.y + area.h;
+    ((a.y - area.y).abs() <= reach && (b.y - area.y).abs() <= reach)
+        || ((a.y + a.h - bottom).abs() <= reach && (b.y + b.h - bottom).abs() <= reach)
+}
+
+// Match the neighbor's height, transposing for columns. Limit the
+// change in the free dimension when the neighbor is unusually tall or short.
+fn fit_length(source: Rect, height: f32, available: f32, settings: &SnapSettings) -> f32 {
+    let ideal = source.w * height / source.h;
+    let limit = source.w * settings.max_fit_scale;
+    // Close a small remainder only when the entire span fits both limits.
+    if available <= ideal * settings.aspect_tolerance && available <= limit {
+        return available;
     }
+    ideal
+        .max(source.w * settings.min_fit_scale)
+        .min(limit)
+        .min(available)
 }
 
 fn oriented(r: Rect, horizontal: bool) -> Rect {

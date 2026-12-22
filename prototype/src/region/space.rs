@@ -10,7 +10,8 @@ use super::tiles::{Direction, Id, Rect, Tiles};
 use crate::theme::GAP;
 use std::collections::{HashMap, HashSet};
 
-pub use assist::SnapTargets;
+pub use assist::{SnapOffer, SnapSettings, SnapTargets};
+pub use floating::SharedDivider;
 
 const MIN_WIDTH: f32 = 144.;
 const MIN_HEIGHT: f32 = 96.;
@@ -193,6 +194,22 @@ impl Space {
             self.pseudo.insert(id);
         }
     }
+    /// Grow one visible region without moving any of its neighbors.
+    pub fn fill_available(&mut self, id: Id, area: Rect) {
+        if self.maximized || !(self.floating(id) || self.tiles.contains(id)) {
+            return;
+        }
+        let mut frames = self.settled_frames(area);
+        let Some(index) = frames.iter().position(|(key, _)| *key == id) else {
+            return;
+        };
+        let (_, frame) = frames.swap_remove(index);
+        let filled = placement::fill(frame, area, &mut frames, GAP);
+        if filled.w > frame.w + 0.001 || filled.h > frame.h + 0.001 {
+            self.lift(id, filled);
+        }
+    }
+
     /// Restore remembered positions, or start inside each former tile.
     pub fn float_all(&mut self, area: Rect) {
         let focused = self.focus;
@@ -202,8 +219,8 @@ impl Space {
                 .frames
                 .get(&id)
                 .copied()
-                .unwrap_or_else(|| slot.centered(slot.w * 0.8, slot.h * 0.8));
-            self.place_float(id, rect.constrained(area));
+                .unwrap_or_else(|| slot.centered(slot.w * 0.8, slot.h * 0.8).constrained(area));
+            self.place_float(id, rect.fit_inside(area));
         }
         self.tiles = Tiles::default();
         self.settle(area);
@@ -212,16 +229,20 @@ impl Space {
         }
     }
 
+    /// Solve the visible arrangement once. Repeating Tile on a tiled workspace
+    /// preserves manual divider adjustments and the existing split hierarchy.
     pub fn tile_all(&mut self, area: Rect) {
-        self.pseudo.clear();
         self.maximized = false;
-        if self.floats.is_empty() {
-            self.tiles.reflow(area);
-        } else {
-            self.tiles = Tiles::from_frames(self.settled_frames(area), area);
+        if self.has_floats() {
+            let visible = self.layout_all(area, GAP);
+            // Remember both sides of a mixed layout for Float All.
+            self.frames.extend(visible.iter().copied());
+            self.tiles = Tiles::from_frames(visible, area);
             self.floats.clear();
         }
+        self.pseudo.clear();
     }
+
     /// Commit display positions after adding or transferring regions. Merely
     /// resizing the host window leaves their remembered positions intact.
     pub fn settle(&mut self, area: Rect) {

@@ -1,6 +1,7 @@
 //! A binary split tree. Hosts own the views, focus and pointer gestures.
 //! Coordinates and drag deltas are in logical pixels relative to the same surface.
 
+mod partition;
 #[cfg(test)]
 mod tests;
 mod tree;
@@ -27,11 +28,11 @@ pub enum Direction {
 }
 
 impl Direction {
-    fn horizontal(self) -> bool {
+    pub fn horizontal(self) -> bool {
         matches!(self, Self::Left | Self::Right)
     }
 
-    fn opposite(self) -> Self {
+    pub fn opposite(self) -> Self {
         match self {
             Self::Left => Self::Right,
             Self::Right => Self::Left,
@@ -40,7 +41,7 @@ impl Direction {
         }
     }
 
-    fn leading(self) -> bool {
+    pub fn leading(self) -> bool {
         matches!(self, Self::Left | Self::Up)
     }
 }
@@ -98,7 +99,7 @@ impl Rect {
         Self { x, y, w, h }
     }
 
-    fn edge(self, side: Direction) -> f32 {
+    pub fn edge(self, side: Direction) -> f32 {
         match side {
             Direction::Left => self.x,
             Direction::Right => self.x + self.w,
@@ -309,44 +310,16 @@ impl Tiles {
     /// Rebuild the tree in display order with equal area per tile.
     pub fn reflow(&mut self, bounds: Rect) {
         let mut frames = self.layout(bounds, 0.);
-        self.root = (!frames.is_empty()).then(|| balanced(&mut frames, bounds, false));
+        self.root = (!frames.is_empty()).then(|| partition::build(&mut frames, bounds, false));
     }
 
-    /// Solve free positions into a gapless partition. Split at the median
-    /// center on each long axis, independent of the stacking order.
+    /// Split through the middle of the widest clear strips between regions.
+    /// Each group fills the resulting slot, independent of stacking order.
     pub fn from_frames(mut frames: Vec<(Id, Rect)>, bounds: Rect) -> Self {
         let mut seen = std::collections::HashSet::new();
         frames.retain(|(id, _)| seen.insert(*id));
         Self {
-            root: (!frames.is_empty()).then(|| balanced(&mut frames, bounds, true)),
+            root: (!frames.is_empty()).then(|| partition::build(&mut frames, bounds, true)),
         }
     }
-}
-
-fn balanced(frames: &mut [(Id, Rect)], r: Rect, spatial: bool) -> Node {
-    if frames.len() == 1 {
-        return Node::Tile(frames[0].0);
-    }
-    let horizontal = r.w >= r.h;
-    let n = frames.len().div_ceil(2);
-    let fraction = n as f32 / frames.len() as f32;
-    if spatial {
-        let center = |r: Rect| {
-            if horizontal {
-                r.x + r.w * 0.5
-            } else {
-                r.y + r.h * 0.5
-            }
-        };
-        frames.select_nth_unstable_by(n, |a, b| {
-            center(a.1).total_cmp(&center(b.1)).then(a.0.cmp(&b.0))
-        });
-    }
-    let (left, right) = frames.split_at_mut(n);
-    let [a, b] = r.split(horizontal, fraction);
-    Node::Branch(Box::new(Split {
-        horizontal,
-        fraction,
-        children: [balanced(left, a, spatial), balanced(right, b, spatial)],
-    }))
 }

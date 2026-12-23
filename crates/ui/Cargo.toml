@@ -6,6 +6,9 @@ publish.workspace = true
 
 [dependencies]
 gpui.workspace = true
+image = { version = "0.25", default-features = false }
+lightforest-media = { path = "../../../lightforest-runtime/media", default-features = false }
+tokio = { version = "1", features = ["sync"] }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

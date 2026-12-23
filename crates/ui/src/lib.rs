@@ -4,6 +4,7 @@ mod style;
 
 pub mod components;
 pub mod gestures;
+pub mod graphics;
 pub mod icons;
 pub mod layout;
 pub mod theme;

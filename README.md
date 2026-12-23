@@ -6,6 +6,9 @@ This Cargo workspace is the starting point for porting the original GPUI kit one
 - [lightforest-workspace](crates/workspace) hosts tiled and floating regions. Drag the top grip to move a region or drag a shared edge to resize.
 - [Workbench](examples/workbench) shows the six components together. Click **Add one**, flip the switch, or toggle **Lock**.
 
+Keep a checkout of `lightforest-runtime` beside this repository. The graphics
+module uses its image buffers with FFmpeg disabled.
+
 Run the new Workbench from the repository root with `cargo run --locked -p workbench`.
 
 ## Layout

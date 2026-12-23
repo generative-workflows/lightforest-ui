@@ -2962,10 +2962,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lightforest-media"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "lightforest-ui"
 version = "0.1.0"
 dependencies = [
  "gpui",
+ "image",
+ "lightforest-media",
+ "tokio",
 ]
 
 [[package]]

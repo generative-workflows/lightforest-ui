@@ -612,7 +612,12 @@ pub fn run() -> Result<()> {
         // The click determines placement, even when the popup has to shift inward.
         h.down(1180., 698., 2)?;
         h.up(1180., 698.)?;
-        h.click(1110., 554.)?;
+        // The popup is anchored to the bottom edge. Target the Sound settings row.
+        let row = Theme::default().compact_height();
+        h.click(
+            1110.,
+            708. - (NAMES.len() - parts::SOUND) as f32 * row + row / 2.,
+        )?;
         let last_kind = |h: &mut Harness<Desktop>| {
             h.cx.update(|cx| h.window.read_with(cx, |d, _| NAMES[d.last]))
                 .unwrap()

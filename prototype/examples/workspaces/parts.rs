@@ -1,4 +1,4 @@
-//! The launcher creates independent views onto three persistent demo models.
+//! The launcher creates independent views onto persistent demo models.
 
 use lightforest_ui::prelude::*;
 
@@ -22,6 +22,9 @@ pub const NAMES: &[&str] = &[
     "Color settings",
     "Trajectory",
     "Motion settings",
+    "Movable Grid",
+    "Storyboard Stage",
+    "Storyboard Timing",
 ];
 
 struct Empty;
@@ -46,6 +49,9 @@ impl Parts {
         let [wave, voice, spectrum] = sound::parts(cx);
         let [compare, image] = color::parts(cx);
         let [path, motion] = motion::parts(cx);
+        let shelf = cx.new(|_| crate::pictures::Shelf::default());
+        let grid = crate::pane::view(&shelf, |ui, shelf, model| shelf.view(ui, model));
+        let [stage, timing] = crate::storyboard::parts(cx);
         Self {
             factories: [
                 Box::new(empty),
@@ -56,6 +62,9 @@ impl Parts {
                 image,
                 path,
                 motion,
+                grid,
+                stage,
+                timing,
             ],
         }
     }

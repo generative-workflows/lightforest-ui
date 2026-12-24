@@ -13,6 +13,7 @@ use headless::Harness;
 
 #[cfg(test)]
 pub fn run() -> Result<()> {
+    crate::storyboard::checks::run()?;
     crate::desktop::checks::run()?;
     checks::run()
 }

@@ -11,8 +11,11 @@ mod navigation;
 mod palette;
 mod pane;
 mod parts;
+#[path = "../support/pictures.rs"]
+mod pictures;
 mod shortcuts;
 mod sound;
+mod storyboard;
 
 use anyhow::Result;
 use gpui::{Bounds, TitlebarOptions, WindowBounds, WindowOptions, size};

@@ -69,6 +69,8 @@ This snippet shows the layout. Attach `.on_click(cx.listener(...))` in a view to
 
 [Walk through the complete Sound workspace](examples/workspaces/README.md) or run `cargo run --locked --release --example workspaces`. Click **+** to add a live region. The rail starts with Sound on 1, Color on 2 and Motion on 3. Workspaces 4–9 start empty. [Files and Tasks](examples/workspaces/navigation/tools.rs) stay available across workspaces. Use the grid icon to see all nine layouts and the information icon for [shortcuts](examples/workspaces/SHORTCUTS.md).
 
+On an empty workspace, use **+** to add **Storyboard Stage** and **Storyboard Timing**. Select a panel in Stage and adjust its hold in Timing. Ripple changes the total duration. Roll takes frames from the next panel or gives them back. The [example](examples/workspaces/storyboard/views.rs) owns the [shared edit](examples/workspaces/storyboard/edit.rs). **Movable Grid** has its own order.
+
 The kit's [Space](src/region/space.rs) combines a [split tree](src/region/tiles.rs) and floating frames. The [example](examples/workspaces/desktop.rs) owns its views, shortcuts, transitions and workspace count. The original fixed layouts remain available with `cargo run --locked --release --example workspaces -- --classic`.
 
 To tune floating placement, override the `snap` field in [Desktop](examples/workspaces/desktop.rs). [SnapSettings](src/region/space/assist/settings.rs) holds the defaults. For example, `snap: SnapSettings { alignment_reach: 8., ..Default::default() },` increases the exact hold to eight logical pixels for an isolated guide. Tune the release distance with `alignment_falloff`. The separate `layout_tolerance` controls how rows and edges are recognized. Each drag keeps the settings it started with. Set `hover_delay` to `Duration::ZERO` for immediate hover suggestions.
@@ -82,6 +84,8 @@ To tune floating placement, override the `snap` field in [Desktop](examples/work
 ## Component Workbench
 
 ![Native Workbench showing the multitrack timeline](examples/workbench/preview.png)
+
+Open **MovableGrid** to drag pictures, then switch to swatches. [`Theme::movable_grid`](src/layout/movable.rs) accepts keyed children and reports a move relative to a neighbor. The caller updates the order. **PictureSurface**, **TimingIndicator** and **PanelStrip** are [separate controls](src/media/panels.rs). The strip reveals the current key while the caller decides which panel to highlight.
 
 Open **VideoPlayer** to compare Center and Rail on the same clip. Click the picture or press play, then scrub the thin line. **MediaCompare** uses the whole picture as the wipe target. The [Workbench assets](examples/workbench/assets) include the Orbit animation and landscape previews. Native playback uses a visual clock and decoded frames. The mute button demonstrates state changes on the silent sample. Wrap a player in `media::fit_picture` with its natural dimensions. Reserve `media::RAIL_HEIGHT` for Rail or zero for Center so the controls stay on the picture as the panel changes shape.
 

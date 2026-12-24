@@ -213,6 +213,7 @@ pub fn snapshots(dir: &str) -> anyhow::Result<()> {
         "label-numbers",
         "label-pick",
         "label-prompt",
+        "storyboard",
         "empty",
         "floating",
         "canvas-picker",
@@ -225,6 +226,18 @@ pub fn snapshots(dir: &str) -> anyhow::Result<()> {
                 "label-focus" | "label-numbers" => s.run(Command::Labels, cx),
                 "label-pick" => s.run(Command::Edit(shortcuts::EditorMode::PickRegion), cx),
                 "label-prompt" => s.run(Command::Edit(shortcuts::EditorMode::Prompt), cx),
+                "storyboard" => {
+                    s.labels = LabelMode::Hidden;
+                    s.run(Command::Switch(4), cx);
+                    for name in ["Storyboard Stage", "Storyboard Timing"] {
+                        let kind = NAMES
+                            .iter()
+                            .position(|&n| n == name)
+                            .expect("storyboard examples registered");
+                        s.spawn(kind, false, None, cx);
+                    }
+                    s.last = parts::EMPTY;
+                }
                 "empty" => {
                     s.labels = LabelMode::Hidden;
                     s.run(Command::Switch(3), cx)

@@ -20,6 +20,7 @@
 
 mod cached;
 mod grid;
+mod movable;
 mod overlay;
 mod probe;
 mod scrollbar;
@@ -34,6 +35,7 @@ pub use cached::Cached;
 pub use gpui::Anchor;
 pub use gpui_base::{ScrollbarAxis, ScrollbarMode};
 pub use grid::{Grid, GridError, Template, Track};
+pub use movable::GridMove;
 pub use overlay::{Overlay, Overlays, TextOverlay};
 pub use probe::Probe;
 pub use scrollbar::SCROLLBAR_WIDTH;

@@ -122,6 +122,46 @@ pub fn checks() -> Result<()> {
                 }))
             };
             match s.piece {
+                Piece::MovableGrid => {
+                    h.down(440., 242., 1)?;
+                    h.move_to(470., 242., true)?;
+                    h.move_to(730., 242., true)?;
+                    h.up(730., 242.)?;
+                    h.click(506., 170.)?;
+                    let first = |h: &mut Harness<Browser>| -> Result<_> {
+                        let image = h.cx.capture_screenshot(h.window.into())?;
+                        Ok(image
+                            .get_pixel((440. * scale) as u32, (242. * scale) as u32)
+                            .0)
+                    };
+                    ensure!(
+                        first(&mut h)? == [0xb6, 0x68, 0x36, 255],
+                        "order lost on swatch switch"
+                    );
+                    h.down(440., 242., 1)?;
+                    h.move_to(470., 242., true)?;
+                    h.move_to(910., 350., true)?;
+                    h.press("escape")?;
+                    h.up(910., 350.)?;
+                    ensure!(
+                        first(&mut h)? == [0xb6, 0x68, 0x36, 255],
+                        "escape moved a swatch"
+                    );
+                }
+                Piece::PanelStrip => {
+                    h.click(450., 465.)?;
+                    ensure!(value(&mut h)? == "0");
+                }
+                Piece::PictureSurface => {
+                    h.click(706., 478.)?;
+                    ensure!(value(&mut h)? == "false");
+                }
+                Piece::TimingIndicator => {
+                    h.down(710., 405., 1)?;
+                    h.move_to(585., 405., true)?;
+                    h.up(585., 405.)?;
+                    ensure!(state(&mut h)?.2 < 0.4);
+                }
                 Piece::DragSource | Piece::DropTarget => {
                     let transfer = |h: &mut Harness<Browser>, y, x, drop_y| -> Result<()> {
                         h.down(441., y, 1)?;

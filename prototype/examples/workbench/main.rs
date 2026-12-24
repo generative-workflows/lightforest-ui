@@ -4,6 +4,8 @@ mod app;
 mod browser;
 #[cfg(feature = "capture")]
 mod capture;
+#[path = "../support/pictures.rs"]
+mod pictures;
 mod preview;
 mod sample;
 mod stories;

@@ -1,6 +1,7 @@
 //! Controlled media surfaces. The host owns its clock, samples and decoder.
 
 mod compare;
+mod panels;
 mod player;
 mod stage;
 

@@ -6,6 +6,7 @@ mod media;
 mod model;
 mod movie;
 mod navigation;
+mod pictures;
 mod signals;
 mod text_overlay;
 mod timeline;
@@ -100,6 +101,7 @@ pub struct Sample {
     notes: Entity<TextareaState>,
     curve: Edits<lightforest_ui::mapping::Points<f32>>,
     ramp: Edits<lightforest_ui::mapping::Points<u32>>,
+    shelf: OnceCell<Entity<crate::pictures::Shelf>>,
     wheel: OnceCell<Wheel>,
     box_selection: Option<gpui::Bounds<Pixels>>,
     selected_nodes: std::rc::Rc<std::collections::HashSet<usize>>,
@@ -224,7 +226,7 @@ impl Sample {
                 count: 0,
                 selected: match piece {
                     TrackTimeline => 1,
-                    Sparkline | Sparkbars => 2,
+                    Sparkline | Sparkbars | PanelStrip => 2,
                     _ => 0,
                 },
                 enabled: true,
@@ -245,6 +247,7 @@ impl Sample {
                     .expect("ordered ramp"),
                     32,
                 ),
+                shelf: OnceCell::new(),
                 wheel: OnceCell::new(),
                 box_selection: None,
                 selected_nodes: Default::default(),
@@ -334,6 +337,8 @@ impl Sample {
     #[cfg(all(test, feature = "capture"))]
     pub fn test_value(&self, cx: &App) -> String {
         match self.piece {
+            PanelStrip => self.selected.to_string(),
+            PictureSurface => self.enabled.to_string(),
             ColorRamp => self.ramp.value().values().len().to_string(),
             CurveMapping => self.curve.value().values().len().to_string(),
             Canvas if self.menu.is_some() => "menu".into(),
@@ -389,6 +394,7 @@ impl Render for Sample {
             | Item | List | VirtualRows | ChevronMenu | Navigation | Search => {
                 self.navigation(t, cx)
             }
+            MovableGrid | PictureSurface | PanelStrip | TimingIndicator => self.pictures(t, cx),
             Table => self.table(t, cx),
             VariableRows => self.variable_rows(t, cx),
             Sparkline | Sparkbars => self.sparklines(t, cx),
